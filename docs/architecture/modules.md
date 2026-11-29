@@ -349,7 +349,7 @@ The integrity safety net. See [Safety](safety.md).
 - Raises `SaveUtil.MaxBackupCount` to 20.
 - `CS.poisonSave(p)`: the shared save block used by both `GameSession.Save` prefixes (the path
   gets a `.crewswap-blocked.exe` suffix the game's `SaveSafe` refuses).
-- `S.probeNilArg()`: the boot probe that a nil argument from a prefix reaches the game as null;
+- `S.probeSkip()`: the boot probe that a prefix setting `PreventExecution` skips the method;
   a failure is a `CS.fail`.
 - Patches on `Character.KillProjSpecific`, `CrewManager.FireCharacter`,
   `MultiPlayerCampaign.DiscardClientCharacterData`, `GameSession.Save`, `MultiPlayerCampaign.Save`,

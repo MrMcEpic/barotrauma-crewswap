@@ -3,9 +3,9 @@
 local registry = require('crewswap.core.registry')
 
 local W   -- the current fake world
--- How the fake plugin handles a nil written to an argument (boot probe, LuaPatcherService.cs):
--- 'ok' passes null on, 'ignore' drops the write, 'castfail' stores it but runs the original.
-local nilMode = 'ok'
+-- How the fake plugin handles a prefix that sets PreventExecution (boot probe,
+-- LuaPatcherService.cs): 'ok' skips the original, 'ignored' runs the original anyway.
+local skipMode = 'ok'
 
 local function info(id, name) return { ID = id, Name = name } end
 
@@ -86,18 +86,18 @@ local function world()
 
   _G.XDocument = { Parse = function(xml) return { Root = { xml = xml } } end }
   W.statics['Barotrauma.PriceInfo'] = {
-    -- PriceInfo.HasSoldDefined(XElement): false for null; the probe passes <p sold="true"/>.
+    -- PriceInfo.HasSoldDefined(XElement): true for the probe's <p sold="true"/>. A skipped call
+    -- returns default(bool); argument writes are refused like the real write-back's nil cast.
     HasSoldDefined = function(el)
-      local set, mod = false, nil
       local ptable = setmetatable({}, {
-        __index = function(_, k) if k == 'element' then if set then return mod end return el end end,
-        __newindex = function(_, k, v)
-          if k == 'element' and nilMode ~= 'ignore' then set, mod = true, v end
+        __index = function(_, k) if k == 'element' then return el end end,
+        __newindex = function(tb, k, v)
+          if k == 'element' then error('the probe must not write an argument') end
+          rawset(tb, k, v)
         end })
-      W.patches['crewswap.safety.nilprobe'].fn(nil, ptable)
-      local arg = el
-      if set and nilMode ~= 'castfail' then arg = mod end
-      return arg ~= nil
+      W.patches['crewswap.safety.skipprobe'].fn(nil, ptable)
+      if rawget(ptable, 'PreventExecution') == true and skipMode == 'ok' then return false end
+      return el ~= nil
     end,
   }
 
@@ -152,11 +152,18 @@ local function blocked(p)
   if p.filePath ~= SAVE_PATH .. '.crewswap-blocked.exe' then error('unexpected path ' .. tostring(p.filePath), 2) end
   return true
 end
+-- → whether MultiPlayerCampaign.Save is skipped. The gate never writes an argument: the real
+-- plugin's write-back throws on a nil (LuaPatcherService.cs:645-672) and runs the original.
 local function campaignSave(onLoading)
   local el = { name = 'Gamesession' }
-  local p = call('crewswap.safety.campaignsave', W.campaign, { element = el, isSavingOnLoading = onLoading == true })
-  if p.PreventExecution ~= nil then error('the campaign save gate must not set PreventExecution', 2) end
-  return p.element == nil, p
+  local raw = { element = el, isSavingOnLoading = onLoading == true }
+  local p = setmetatable({}, { __index = raw, __newindex = function(_, k, v)
+    if k ~= 'PreventExecution' then error('the campaign save gate wrote argument ' .. tostring(k), 2) end
+    raw[k] = v
+  end })
+  call('crewswap.safety.campaignsave', W.campaign, p)
+  if raw.element ~= el then error('the campaign element changed', 2) end
+  return raw.PreventExecution == true, raw
 end
 
 return {
@@ -193,7 +200,7 @@ return {
     pre(); post()
     t.eq(CS.blockSave, false)
     t.eq(blocked(save()), false); t.eq(CS.saveBlocked, false)
-    t.eq((campaignSave()), false, 'the campaign element is left alone')
+    t.eq((campaignSave()), false, 'MultiPlayerCampaign.Save runs')
     call('crewswap.safety.revert')
     t.eq(#W.loads, 0); t.eq(CS.lockdown, false)
   end,
@@ -212,8 +219,9 @@ return {
     t.eq(blocked(save()), true)
     t.eq(CS.saveBlocked, true)
     t.ok(logHas('save blocked, nothing was written'), table.concat(W.log, '\n'))
-    t.eq((campaignSave(true)), false, 'save-on-load keeps its campaign element')
-    t.eq((campaignSave()), true, 'MultiPlayerCampaign.Save gets a nil element and throws before writing')
+    t.eq((campaignSave(true)), false, 'save-on-load still runs MultiPlayerCampaign.Save')
+    t.eq((campaignSave()), true, 'MultiPlayerCampaign.Save is skipped: no CharacterData.xml')
+    t.ok(logHas('campaign save gate: skipping MultiPlayerCampaign.Save'), table.concat(W.log, '\n'))
     call('crewswap.safety.revert')
     t.eq(#W.loads, 1)
     t.eq(W.loads[1].path, Game.GameSession.DataPath); t.eq(W.loads[1].client, nil)
@@ -481,62 +489,59 @@ return {
     t.eq(p.filePath, SAVE_PATH .. '.crewswap-blocked.exe')
     t.eq(p.PreventExecution, nil)
   end,
-  ['safety: if the nil element write is refused, the campaign save is skipped instead'] = function(t)
+  ['safety: a save poisoned by either GameSession.Save prefix skips MultiPlayerCampaign.Save'] = function(t)
+    for _, safetyFirst in ipairs({ true, false }) do
+      world()
+      roundStart()
+      local p = { filePath = SAVE_PATH, isSavingOnLoading = false }
+      if safetyFirst then quiet(W.patches['crewswap.safety.save'].fn, nil, p) end
+      quiet(CS.poisonSave, p)   -- roundend's wallet commit could not read a wallet
+      if not safetyFirst then quiet(W.patches['crewswap.safety.save'].fn, nil, p) end
+      t.eq(blocked(p), true, tostring(safetyFirst))
+      t.eq((campaignSave()), true, tostring(safetyFirst))
+    end
+  end,
+  ['safety: a campaign save gate error still skips MultiPlayerCampaign.Save'] = function(t)
     world()
     roundStart()
     CS.saveBlocked = true
-    local p = setmetatable({}, { __index = function(_, k) if k == 'isSavingOnLoading' then return false end end,
-      __newindex = function(tb, k, v)
-        if k == 'element' then error('cannot assign nil') end
-        rawset(tb, k, v)
-      end })
+    local p = setmetatable({}, { __index = function(_, k) if k == 'isSavingOnLoading' then error('boom') end end })
     quiet(W.patches['crewswap.safety.campaignsave'].fn, W.campaign, p)
     t.eq(rawget(p, 'PreventExecution'), true)
+    t.ok(logHas('campaign save gate error'), table.concat(W.log, '\n'))
   end,
-  ['safety: if the nil element write is silently ignored, the campaign save is skipped too'] = function(t)
-    world()
-    roundStart()
-    CS.saveBlocked = true
-    local el = { name = 'Gamesession' }
-    local p = setmetatable({}, { __index = function(_, k)
-        if k == 'isSavingOnLoading' then return false end
-        if k == 'element' then return el end
-      end,
-      __newindex = function(tb, k, v) if k ~= 'element' then rawset(tb, k, v) end end })
-    quiet(W.patches['crewswap.safety.campaignsave'].fn, W.campaign, p)
-    t.eq(rawget(p, 'PreventExecution'), true)
-    t.ok(logHas('the write was ignored'))
-  end,
-  ['safety: the boot nil-argument probe passes on a plugin that passes null on'] = function(t)
-    nilMode = 'ok'
+  ['safety: the boot skip probe passes on a plugin that honours PreventExecution'] = function(t)
+    skipMode = 'ok'
     local S = world()
-    t.eq(S.nilProbe, 'ok'); t.eq(#CS.failed, 0)
-    local np = W.patches['crewswap.safety.nilprobe']
-    t.eq(np.class, 'Barotrauma.PriceInfo'); t.eq(np.method, 'HasSoldDefined'); t.eq(np.when, 'B')
-    t.eq(table.concat(np.types, ','), 'System.Xml.Linq.XElement')
+    t.eq(S.skipProbe, 'ok'); t.eq(#CS.failed, 0)
+    local sp = W.patches['crewswap.safety.skipprobe']
+    t.eq(sp.class, 'Barotrauma.PriceInfo'); t.eq(sp.method, 'HasSoldDefined'); t.eq(sp.when, 'B')
+    t.eq(table.concat(sp.types, ','), 'System.Xml.Linq.XElement')
+    t.eq(W.patches['crewswap.safety.nilprobe'], nil, 'the nil-argument probe is gone')
     -- unarmed, the prefix leaves a real call alone
     local p = { element = { name = 'x' } }
-    np.fn(nil, p)
-    t.ok(p.element ~= nil)
-    t.eq(require('crewswap.server.selftest').checks['safety-nilarg'](), true)
+    sp.fn(nil, p)
+    t.eq(p.PreventExecution, nil)
+    t.eq(require('crewswap.server.selftest').checks['safety-skip'](), true)
+    t.eq(require('crewswap.server.selftest').checks['safety-nilarg'], nil)
   end,
-  ['safety: the boot probe fails closed when the plugin drops or does not apply the nil'] = function(t)
-    for _, mode in ipairs({ 'ignore', 'castfail' }) do
-      nilMode = mode
-      local S = world()
-      nilMode = 'ok'
-      t.ok(S.nilProbe ~= 'ok', mode .. ': probe passed')
-      t.eq(#CS.failed, 1, mode)
-      t.ok(tostring(CS.failed[1]):find('does not pass a nil argument', 1, true) ~= nil, mode .. ': ' .. tostring(CS.failed[1]))
-      t.eq(CS.active, false, mode)
-    end
+  ['safety: the boot probe fails closed when the plugin ignores PreventExecution'] = function(t)
+    skipMode = 'ignored'
+    local S = world()
+    skipMode = 'ok'
+    t.ok(S.skipProbe ~= 'ok', 'probe passed')
+    t.ok(tostring(S.skipProbe):find('the method still ran', 1, true) ~= nil, tostring(S.skipProbe))
+    t.eq(#CS.failed, 1)
+    t.ok(tostring(CS.failed[1]):find('does not skip a method whose prefix sets PreventExecution', 1, true) ~= nil,
+      tostring(CS.failed[1]))
+    t.eq(CS.active, false)
   end,
   ['safety: the boot probe fails closed when its patch did not install'] = function(t)
     local S = world()
     local P = require('crewswap.server.patch')
-    P.errors['crewswap.safety.nilprobe'] = 'boom'
-    local ok, why = S.probeNilArg()
-    P.errors['crewswap.safety.nilprobe'] = nil
+    P.errors['crewswap.safety.skipprobe'] = 'boom'
+    local ok, why = S.probeSkip()
+    P.errors['crewswap.safety.skipprobe'] = nil
     t.eq(ok, false); t.ok(tostring(why):find('boom', 1, true) ~= nil)
   end,
   ['safety: an unblocked save leaves the path alone'] = function(t)

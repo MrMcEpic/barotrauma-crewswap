@@ -286,8 +286,8 @@ P.patch('crewswap.mpc.save.post', 'Barotrauma.MultiPlayerCampaign', 'Save',
   { 'System.Xml.Linq.XElement', 'System.Boolean' },
   guard('mpc.save.post', function(campaign, p)
     if not CS.campaignOk then return end
-    -- A blocked save (safety.lua) makes MultiPlayerCampaign.Save throw, so this never runs for
-    -- it; if it ever did, the mirror must not get state the .save never got.
+    -- A blocked save (safety.lua) skips MultiPlayerCampaign.Save, but Harmony still runs its
+    -- postfixes: the mirror must not get state the .save never got.
     if CS.saveBlocked and not p['isSavingOnLoading'] then return end
     local mode = p['element']:Element(XName.Get('MultiPlayerCampaign'))
     if mode == nil then log('no MultiPlayerCampaign element in the save'); return end

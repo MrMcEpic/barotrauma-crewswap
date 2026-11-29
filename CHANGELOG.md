@@ -26,8 +26,8 @@ old executable-replacing LuaCs are no longer supported; stay on 0.10.0 for those
 - `filelist.xml` targets `gameversion="1.15.33.2"` and declares LuaCsForBarotrauma as an
   **optional** dependency with CrewSwap sorted below it, so a player without LuaCs can still join.
 - **The save gate moved.** LuaCs no longer allows patches on `SaveUtil`, so a blocked save is now
-  stopped inside `GameSession.Save` and `MultiPlayerCampaign.Save`: CrewSwap makes the game's own
-  save step throw before anything is written. Players see the game's red `Error saving gamesession`
+  stopped inside `GameSession.Save` and `MultiPlayerCampaign.Save`: CrewSwap skips the campaign
+  save and makes the game's own save step throw before anything is written. Players see the game's red `Error saving gamesession`
   line right after CrewSwap's integrity message; that is expected. Each blocked save also adds a
   backup that is a copy of the last good save.
 - The wallet commit moved to `GameSession.Save` too.
@@ -44,10 +44,10 @@ old executable-replacing LuaCs are no longer supported; stay on 0.10.0 for those
 ### Added
 
 - New start-up checks: a sandboxed server gets its own `OFF` message; an enabled **Home & Harbor
-  DLC** package switches CrewSwap off (not supported yet); a boot probe checks that LuaCs passes a
-  nil argument from a patch on to the game, which the save gate relies on, and fails closed if not.
+  DLC** package switches CrewSwap off (not supported yet); a boot probe checks that LuaCs skips a
+  method whose patch sets `PreventExecution`, which the save gate relies on, and fails closed if not.
 - New selftests: `version-gate`, `patch-zeroarg`, `patch-overloads`, `savefolder`,
-  `safety-savegate`, `safety-nilarg`, `ci-ctor-tuple`, and `offline-spawnpoints` at the first round
+  `safety-savegate`, `safety-skip`, `ci-ctor-tuple`, and `offline-spawnpoints` at the first round
   start.
 
 ### Not yet tested

@@ -146,7 +146,7 @@ Each module registers its own checks with `ST.add(name, fn)`. A check returns `t
 | `presence` | `join-patch-resolves` |
 | `roundend` | `roundend-patches`, `crew-set-add` (immutable set `Add`/`Contains`/`Count` behave), `crew-set-postfix` (the flag enum arrives as a usable number), `revive-apply` (the revive on a real `CharacterInfo`) |
 | `death` | `death-patches`, `death-api` (`ApplyPermadeath`, `Bank`, `IncrementLastUpdateIdForFlag`, wallet and `IReadMessage` members) |
-| `safety` | `safety-patches`, `safety-savegate` (the three save-gate prefixes resolved, and the game's own write check accepts the normal save path and refuses the blocked one), `safety-nilarg` (re-runs the boot probe: a nil argument from a prefix reaches the game as null), `safety-backups` (`MaxBackupCount` is 20), `safety-api`, `safety-runcheck` |
+| `safety` | `safety-patches`, `safety-savegate` (the three save-gate prefixes resolved, and the game's own write check accepts the normal save path and refuses the blocked one), `safety-skip` (re-runs the boot probe: a prefix that sets `PreventExecution` skips the method), `safety-backups` (`MaxBackupCount` is 20), `safety-api`, `safety-runcheck` |
 | `admin` | `config-roundtrip`, `hire-signature` |
 
 Separately, on the first round of any campaign, `G.checkLiveList()` prints

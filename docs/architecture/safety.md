@@ -10,7 +10,7 @@ The layers, from the outside in:
 1. **Start-up gate**: sandboxed server Lua, a wrong game version or an enabled DLC means no
    patches at all; a different LuaCs version only logs a warning.
 2. **Patch-install audit and boot probe**: any patch that fails to resolve, or a LuaCs build
-   that doesn't pass a nil argument on to the game, switches the mod off.
+   that doesn't skip a method when a patch sets `PreventExecution`, switches the mod off.
 3. **Runtime audits**: wrong-shaped bodies or an unreadable crew list switch the mod off.
 4. **Every callback is guarded**: errors are caught, logged and, on save paths, block the save.
 5. **Integrity check**: storage is verified before and after vanilla's `SavePlayers`; a failure
@@ -113,12 +113,13 @@ Likewise a module that throws while loading, `MakePropertyAccessible(MultiPlayer
 failing, ``ImmutableHashSet`1`` not registering or `SaveUtil.MaxBackupCount` not being settable all
 call `CS.fail`.
 
-**Boot probe.** The save gate ([section 5](#what-a-failure-does)) depends on LuaCs passing an
-argument that a prefix set to nil on to the game as a real null. At load, `safety.lua` patches
+**Boot probe.** The save gate ([section 5](#what-a-failure-does)) depends on LuaCs skipping a
+method whose prefix sets `PreventExecution`. At load, `safety.lua` patches
 `PriceInfo.HasSoldDefined(XElement)`, a method only the client's debug console uses, and calls it
-once with the probe armed: it must return `false` (what the game returns for null). A plugin build
-that drops the nil, ignores it on write-back or fails the cast fails closed with
-`FAIL: this LuaCs build does not pass a nil argument from a prefix to the game (...)`.
+with `<p sold="true"/>`: unarmed it must return `true`; with the probe armed (the prefix only sets
+`PreventExecution`) it must return `false`, the default a skipped `bool` method returns. A plugin
+build that runs the method anyway fails closed with
+`FAIL: this LuaCs build does not skip a method whose prefix sets PreventExecution (...)`.
 
 ## 3. Runtime audits
 
@@ -237,9 +238,9 @@ console.`
  SaveUtil.SaveGame (vanilla)     backs up the old save, then calls GameSession.Save in a try/catch
  GameSession.Save prefixes       blockSave -> filePath gets a ".crewswap-blocked.exe" suffix
                                  CS.saveBlocked = true
- MultiPlayerCampaign.Save prefix saveBlocked -> element = nil: its first line throws, so
+ MultiPlayerCampaign.Save prefix saveBlocked -> PreventExecution: the method is skipped, so
                                  <save>_CharacterData.xml is never written
- GameSession.Save (vanilla)      (not reached; if it were, SaveSafe refuses the .exe path)
+ GameSession.Save (vanilla)      SaveSafe refuses the .exe path and throws
  SaveUtil.SaveGame catch         "Error saving gamesession", returns before compressing the save
  GameServer.EndGame postfix      saveBlocked ->
                                    lock(ALARM)          lockdown + integrityLock
@@ -249,11 +250,13 @@ console.`
 ```
 
 1. **Don't write.** LuaCs refuses patches on `Barotrauma.SaveUtil` (in any sandbox mode), and an
-   error thrown from a Lua prefix can't abort a method (the plugin catches it), so the gate makes
-   vanilla's own save code throw before it writes, in two layers:
-   - The `MultiPlayerCampaign.Save` prefix sets its `element` argument to nil. Its first line then
-     throws, before it writes `<save>_CharacterData.xml` and before CrewSwap's mirror postfix runs.
-     If the nil write ever didn't take, the prefix skips the method instead.
+   error thrown from a Lua prefix can't abort a method (the plugin catches it), so the gate holds
+   the write back in two layers:
+   - The `MultiPlayerCampaign.Save` prefix sets `PreventExecution`, so the method never writes
+     `<save>_CharacterData.xml`. The game still runs its postfixes; CrewSwap's mirror postfix
+     returns early for a blocked save. The prefix never writes an argument: LuaCs throws when it
+     writes a nil back into one (after the Lua prefix has returned), logs the error and runs the
+     method with its original arguments.
    - The `GameSession.Save` prefixes (safety's and the wallet commit's, in either order) give the
      save path a `.crewswap-blocked.exe` suffix. The game's `SaveSafe` refuses to write `.exe` files
      outside mod folders and throws, so no `gamesession.xml` is written either.

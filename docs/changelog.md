@@ -32,7 +32,7 @@ LuaCs are no longer supported; stay on 0.10.0 for those.
   dependency would make the game refuse CrewSwap, and so the server, for a player without LuaCs.
 - **The save gate moved** (see [Safety](architecture/safety.md#what-a-failure-does)). LuaCs now
   refuses patches on `SaveUtil`, so a save that failed the integrity check is stopped one level
-  down, in two layers: `MultiPlayerCampaign.Save` gets a nil element and throws before it writes
+  down, in two layers: `MultiPlayerCampaign.Save` is skipped, so it never writes
   `<save>_CharacterData.xml`, and `GameSession.Save` gets a path the game's `SaveSafe` refuses.
   The game catches the error and writes nothing. Players see its red `Error saving gamesession`
   line after CrewSwap's integrity message; that is expected. Because the game backs up the old save
@@ -67,10 +67,10 @@ LuaCs are no longer supported; stay on 0.10.0 for those.
 - **Home & Harbor DLC guard.** With any DLC content package enabled, CrewSwap stays off and says
   so. The DLC can turn crew members into outpost dwellers mid-round, which CrewSwap doesn't handle
   yet.
-- **Boot probe.** At load, CrewSwap checks that LuaCs passes a nil argument from a patch on to the
-  game as null (the save gate depends on it), and switches itself off if not.
+- **Boot probe.** At load, CrewSwap checks that LuaCs really skips a method whose patch sets
+  `PreventExecution` (the save gate depends on it), and switches itself off if not.
 - **Selftests:** `version-gate`, `patch-zeroarg`, `patch-overloads`, `savefolder`,
-  `safety-savegate`, `safety-nilarg`, `ci-ctor-tuple`, and `offline-spawnpoints` at the first round
+  `safety-savegate`, `safety-skip`, `ci-ctor-tuple`, and `offline-spawnpoints` at the first round
   start of a selftest boot.
 
 ### Testing

@@ -218,13 +218,20 @@ end
 -- LuaCs refuses patches on Barotrauma.SaveUtil, so the gate sits one level down. SaveUtil.SaveGame
 -- (SaveUtil.cs:172-245) backs the old save up, then calls GameSession.Save inside a try/catch that
 -- returns before anything reaches the .save. A Lua error can't abort it (LuaCs catches every
--- patch error), so a blocked save makes vanilla throw instead, twice over:
---  1. MultiPlayerCampaign.Save gets a nil element: its first line throws, before it writes
---     <save>_CharacterData.xml (server MPC.cs:1656-1731) and before the mirror postfix runs.
+-- patch error), so a blocked save is held back in two layers:
+--  1. MultiPlayerCampaign.Save is skipped (PreventExecution), so it never writes
+--     <save>_CharacterData.xml (server MPC.cs:1711-1734) and adds nothing to the gamesession
+--     document. Harmony still runs its postfixes; identity's mirror postfix returns early for a
+--     blocked save, so the mirror file is not written either.
 --  2. GameSession.Save's path ends in .exe, which SaveSafe refuses with an exception
---     (GameSession.cs:1934, SafeIO.cs:20-23, 107-114), so no gamesession.xml is written either.
+--     (GameSession.cs:1934, SafeIO.cs:20-23, 107-114), so no gamesession.xml is written and
+--     SaveGame returns before it compresses anything into the .save (SaveUtil.cs:191-205, 242).
 -- SaveGame logs "Error saving gamesession" to the console and to players, and returns. Never
 -- PreventExecution on GameSession.Save: SaveGame would go on and compress an incomplete save.
+-- Never write an argument here either: the plugin's write-back casts every modified argument
+-- through value.GetType() (LuaPatcherService.cs:645-672, SigilExtensions.cs:126-130), so a nil
+-- throws a NullReferenceException after the Lua prefix has returned; the wrapper's catch-all
+-- (LuaPatcherService.cs:678-693) logs it and the original runs with its old arguments.
 S.BLOCKED_SUFFIX = '.crewswap-blocked.exe'
 
 -- Called from a GameSession.Save prefix (here or roundend's wallet commit), in either order.
@@ -245,21 +252,18 @@ P.patch('crewswap.safety.save', 'Barotrauma.GameSession', 'Save', P.SIG.gameSess
   if not ok then pcall(log, 'save gate error: ' .. tostring(err)) end
 end, Hook.HookMethodType.Before)
 
--- Runs inside GameSession.Save, after both of its prefixes have decided. If the nil write were
--- ever refused or ignored, skipping MultiPlayerCampaign.Save still writes nothing: the .exe path
--- (layer 2) then makes SaveSafe throw. The nil only reaches vanilla through the plugin's
--- ParameterTable (it stores the null and casts it back into the argument, LuaPatcherService.cs
--- :95-98 and :645-672), so the boot probe below checks that on this plugin build as well.
+-- Runs inside GameSession.Save (GameSession.cs:1932), after both of its prefixes have decided,
+-- whatever order they ran in. PreventExecution makes the plugin's prefix return false
+-- (LuaPatcherService.cs:622-631) and also ends its loop over Lua prefixes on this method, which
+-- only skips identity's mpc.save.pre: that one returns early for a blocked save anyway. If the
+-- skip were ever ignored, layer 2 still keeps the .save itself unchanged; the boot probe below
+-- checks that PreventExecution holds on this plugin build.
 P.patch('crewswap.safety.campaignsave', 'Barotrauma.MultiPlayerCampaign', 'Save',
   { 'System.Xml.Linq.XElement', 'System.Boolean' }, function(_, p)
   local ok, err = pcall(function()
     if not CS.saveBlocked or p['isSavingOnLoading'] then return end
-    local okNil, errNil = pcall(function() p['element'] = nil end)
-    if okNil and p['element'] ~= nil then okNil, errNil = false, 'the write was ignored' end
-    if not okNil then
-      p.PreventExecution = true
-      pcall(log, 'campaign save gate: nil element refused (' .. tostring(errNil) .. '), skipping MultiPlayerCampaign.Save')
-    end
+    p.PreventExecution = true
+    pcall(log, 'campaign save gate: skipping MultiPlayerCampaign.Save')
   end)
   if not ok then
     p.PreventExecution = true
@@ -267,24 +271,24 @@ P.patch('crewswap.safety.campaignsave', 'Barotrauma.MultiPlayerCampaign', 'Save'
   end
 end, Hook.HookMethodType.Before)
 
--- Boot probe for the gate's first layer: a prefix that sets a reference-type argument to nil
--- must make the original method receive null. PriceInfo.HasSoldDefined(XElement) (PriceInfo.cs
--- :204-205) is false for null and true for <p sold="..."/>, and only the client's debug console
--- calls it (DebugConsole.ShowSoldItems.cs:147), so the server never runs this patch otherwise.
--- It catches a plugin build that drops the nil, skips it on write-back, or fails the cast (the
--- plugin then logs the error and runs the method with the original argument).
+-- Boot probe for the gate's first layer: a prefix that sets PreventExecution must skip the
+-- original method. PriceInfo.HasSoldDefined(XElement) (PriceInfo.cs:203-204) is true for
+-- <p sold="..."/>, and only the client's debug console calls it (DebugConsole.ShowSoldItems.cs
+-- :147), so the server never runs this patch otherwise. Skipped, the call returns default(bool):
+-- the prefix leaves ReturnValue alone and returns nothing, so the plugin never writes __result
+-- (LuaPatcherService.cs:570-620; a prefix's OriginalReturnValue is never set, :535-543).
 local probeArmed = false
-P.patch('crewswap.safety.nilprobe', 'Barotrauma.PriceInfo', 'HasSoldDefined', { 'System.Xml.Linq.XElement' },
+P.patch('crewswap.safety.skipprobe', 'Barotrauma.PriceInfo', 'HasSoldDefined', { 'System.Xml.Linq.XElement' },
   function(_, p)
     if not probeArmed then return end
     probeArmed = false
-    p['element'] = nil
+    p.PreventExecution = true
   end, Hook.HookMethodType.Before)
 
 -- Returns true, or false and why.
-function S.probeNilArg()
-  if P.errors['crewswap.safety.nilprobe'] ~= nil then
-    return false, 'crewswap.safety.nilprobe: ' .. P.errors['crewswap.safety.nilprobe']
+function S.probeSkip()
+  if P.errors['crewswap.safety.skipprobe'] ~= nil then
+    return false, 'crewswap.safety.skipprobe: ' .. P.errors['crewswap.safety.skipprobe']
   end
   local ok, res = pcall(function()
     LuaUserData.RegisterType('Barotrauma.PriceInfo')
@@ -295,8 +299,10 @@ function S.probeNilArg()
     if control ~= true then return 'the unpatched call returned ' .. tostring(control) end
     probeArmed = true
     local got = PI.HasSoldDefined(el)
-    probeArmed = false
-    if got ~= false then return 'a prefix set a by-ref XElement argument to nil, but the method still received the element' end
+    if probeArmed then return 'the armed prefix did not run' end
+    if got ~= false then
+      return 'a prefix set PreventExecution, but the method still ran (returned ' .. tostring(got) .. ')'
+    end
     return true
   end)
   probeArmed = false
@@ -306,10 +312,10 @@ function S.probeNilArg()
 end
 
 do
-  local okProbe, why = S.probeNilArg()
-  S.nilProbe = okProbe and 'ok' or why
+  local okProbe, why = S.probeSkip()
+  S.skipProbe = okProbe and 'ok' or why
   if not okProbe then
-    CS.fail('this LuaCs build does not pass a nil argument from a prefix to the game (' .. tostring(why)
+    CS.fail('this LuaCs build does not skip a method whose prefix sets PreventExecution (' .. tostring(why)
       .. '); the save gate would not hold <save>_CharacterData.xml back')
   end
 end
@@ -392,7 +398,7 @@ end, Hook.HookMethodType.Before)
 local ST = require('crewswap.server.selftest')
 ST.add('safety-patches', function()
   for _, id in ipairs({ 'crewswap.safety.kill', 'crewswap.safety.fire', 'crewswap.safety.discard', 'crewswap.safety.save',
-                        'crewswap.safety.campaignsave', 'crewswap.safety.nilprobe', 'crewswap.safety.revert',
+                        'crewswap.safety.campaignsave', 'crewswap.safety.skipprobe', 'crewswap.safety.revert',
                         'crewswap.safety.load.pre', 'crewswap.safety.load', 'crewswap.safety.lobby' }) do
     if P.errors[id] ~= nil then return false, id .. ': ' .. P.errors[id] end
   end
@@ -416,10 +422,10 @@ ST.add('safety-savegate', function()
   end
   return true
 end)
--- The gate's first layer on this plugin build: re-runs the boot probe (a nil written to a
--- reference-type argument reaches the game as null).
-ST.add('safety-nilarg', function()
-  local ok, why = S.probeNilArg()
+-- The gate's first layer on this plugin build: re-runs the boot probe (a prefix that sets
+-- PreventExecution skips the original method).
+ST.add('safety-skip', function()
+  local ok, why = S.probeSkip()
   if not ok then return false, why end
   return true
 end)

@@ -129,9 +129,9 @@ version doesn't switch CrewSwap off. It keeps going, and the other checks still 
 campaign. CrewSwap [switches itself off](#crewswap-switched-itself-off-fail) as usual if:
 
 - any patch fails to install;
-- the start-up probe fails: CrewSwap checks that LuaCs passes an argument a patch set to nil on to
-  the game as a real null, because its save gate depends on that
-  (`FAIL: this LuaCs build does not pass a nil argument from a prefix to the game ...`);
+- the start-up probe fails: CrewSwap checks that LuaCs really skips a method whose patch sets
+  `PreventExecution`, because its save gate depends on that
+  (`FAIL: this LuaCs build does not skip a method whose prefix sets PreventExecution ...`);
 - one of the start-up or runtime checks fails (the live crew-list check on the first campaign
   round, the AI-body audit, the required game API checks).
 
@@ -176,7 +176,7 @@ CrewSwap does this when it finds something it can't safely work around. Common r
 - `offline spawn put <name> in the bot roster`: spawning an offline player's character as a bot
   went wrong in a way that could have saved it as a bot. CrewSwap removed the body again before
   switching itself off, so the save stays vanilla.
-- `this LuaCs build does not pass a nil argument from a prefix to the game`: the installed
+- `this LuaCs build does not skip a method whose prefix sets PreventExecution`: the installed
   LuaCs behaves differently from the one CrewSwap was made for, in a way the save gate relies
   on. See [Different LuaCs version](#different-luacs-version).
 - Other start-up checks, for example
