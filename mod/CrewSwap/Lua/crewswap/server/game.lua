@@ -6,7 +6,8 @@ if not SERVER then return end
 
 local G = {}
 
-G.DEFAULT_TOGGLES = { pool = 'shared', protect = true }
+-- Readers test `toggles.offlinebots ~= false`, so a table without the key means on.
+G.DEFAULT_TOGGLES = { pool = 'shared', protect = true, offlinebots = true }
 
 -- CLR collections arrive as copied tables (List<T>), as iterator functions (converted
 -- IEnumerables) or as userdata enumerables (e.g. a LINQ Concat); always returns an array.
@@ -110,16 +111,22 @@ function G.homeOf(ch)
 end
 
 -- The client's home body, looked up live rather than cached (survives respawns and mid-round joins).
+-- A living body wins over a corpse of the same info: a vanilla respawn reuses the info for a new
+-- body without despawning the old corpse (RespawnManager.cs:369-379).
 function G.homeBodyOf(client)
   local campaign = G.campaign()
   if campaign == nil then return nil end
   local ccd = campaign:GetClientCharacterData(client)
   if ccd == nil or ccd.CharacterInfo == nil then return nil end
   local info = ccd.CharacterInfo
+  local corpse
   for _, ch in ipairs(G.list(Character.CharacterList)) do
-    if ch.Info == info and not ch.Removed then return ch end
+    if ch.Info == info and not ch.Removed then
+      if not ch.IsDead then return ch end
+      corpse = corpse or ch
+    end
   end
-  return nil
+  return corpse
 end
 
 local function buildView(ch, campaign, botIds)
@@ -178,7 +185,7 @@ function G.now() return Timing.TotalTime end
 local RespawnMode = LuaUserData.CreateEnumTable('Barotrauma.Networking.RespawnMode')
 function G.isPermadeath() return Game.ServerSettings.RespawnMode == RespawnMode.Permadeath end
 
--- Pool/protect toggles: CS.config.toggles, loaded from <SaveFolder>/CrewSwap/config.txt by server/admin.lua.
+-- Pool/protect/offlinebots toggles: CS.config.toggles, loaded from <SaveFolder>/CrewSwap/config.txt by server/admin.lua.
 function G.toggles()
   local cfg = CS.config
   return (cfg ~= nil and cfg.toggles ~= nil) and cfg.toggles or G.DEFAULT_TOGGLES

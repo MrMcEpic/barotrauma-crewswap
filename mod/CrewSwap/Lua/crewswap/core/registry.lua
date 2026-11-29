@@ -1,12 +1,13 @@
 -- Pure: session id -> stable id bindings, per-character mod records, and their XML attribute form.
--- A record is {last, owner, home, wbal, wrd, lastAt}; it rides on the vanilla <Character> element
+-- A record is {last, owner, home, wbal, wrd, lastAt, seenAt}; it rides on the vanilla <Character> element
 -- as crewswap_* attributes, and the campaign-level state as a <CrewSwap> element.
 local M = {}
 
 -- record field -> attribute name; NUMERIC fields are numbers in the record, strings in XML.
 M.FIELDS = { last = 'crewswap_last', owner = 'crewswap_owner', home = 'crewswap_home',
-             wbal = 'crewswap_wbal', wrd = 'crewswap_wrd', lastAt = 'crewswap_lastat' }
-M.NUMERIC = { wbal = true, wrd = true, lastAt = true }
+             wbal = 'crewswap_wbal', wrd = 'crewswap_wrd', lastAt = 'crewswap_lastat',
+             seenAt = 'crewswap_seenat' }   -- seenAt: when the OWNER was last connected (offline-bot cap)
+M.NUMERIC = { wbal = true, wrd = true, lastAt = true, seenAt = true }
 M.ID_ATTR = 'crewswap_id'
 
 local R = {}

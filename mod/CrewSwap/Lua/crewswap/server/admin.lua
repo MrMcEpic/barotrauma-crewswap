@@ -1,4 +1,4 @@
--- Admin chat commands (!crewswap ...), the persisted pool/protect toggles and own-crew
+-- Admin chat commands (!crewswap ...), the persisted pool/protect/offlinebots toggles and own-crew
 -- ownership by hiring (the chatMessage hook suppresses the command text; ownership patches
 -- CampaignMode.TryHireCharacter).
 if not SERVER then return end
@@ -18,7 +18,7 @@ local function log(s) print('[CrewSwap] admin: ' .. s) end
 local function configDir() return Game.SaveFolder .. '/CrewSwap' end
 local function configPath() return configDir() .. '/config.txt' end
 
-local function copy(t) return { pool = t.pool, protect = t.protect } end
+local function copy(t) return { pool = t.pool, protect = t.protect, offlinebots = t.offlinebots } end
 
 function A.load()
   local toggles
@@ -27,7 +27,9 @@ function A.load()
   end)
   if not ok then log('config read failed, using defaults: ' .. tostring(err)) end
   CS.config = { toggles = toggles or copy(commands.DEFAULTS) }
-  log('config: pool=' .. CS.config.toggles.pool .. ' protect=' .. (CS.config.toggles.protect and 'on' or 'off')
+  local tg = CS.config.toggles
+  log('config: pool=' .. tg.pool .. ' protect=' .. (tg.protect and 'on' or 'off')
+    .. ' offlinebots=' .. (tg.offlinebots == false and 'off' or 'on')
     .. (toggles and ' (from file)' or ' (defaults)'))
 end
 
@@ -128,6 +130,11 @@ function A.run(client, cmd)
     setToggle(client, 'protect', cmd.value, cmd.value
       and "Home protection is now on: players' own characters cannot be taken by others."
       or "Home protection is now off: players' own characters can be taken when they are Free.")
+  elseif cmd.op == 'offlinebots' then
+    -- Takes effect at the next round start; bots already in the round stay.
+    setToggle(client, 'offlinebots', cmd.value, cmd.value
+      and "Offline players' characters will play as AI bots from the next round."
+      or "Offline players' characters will no longer spawn, from the next round.")
   elseif cmd.op == 'owner' then runOwner(client, cmd)
   elseif cmd.op == 'check' then runCheck(client)
   end
@@ -174,13 +181,15 @@ A.load()
 local ST = require('crewswap.server.selftest')
 ST.add('config-roundtrip', function()
   local saved = CS.config
-  CS.config = { toggles = { pool = 'own', protect = false } }
+  CS.config = { toggles = { pool = 'own', protect = false, offlinebots = false } }
   local ok = A.save()
   local back = ok and commands.configDecode(File.Read(configPath()))
   CS.config = saved
   A.save()   -- put the real settings back
   if not ok then return false, 'config.txt could not be written' end
-  if back.pool ~= 'own' or back.protect ~= false then return false, 'config did not round trip' end
+  if back.pool ~= 'own' or back.protect ~= false or back.offlinebots ~= false then
+    return false, 'config did not round trip'
+  end
   return true
 end)
 ST.add('hire-signature', function()

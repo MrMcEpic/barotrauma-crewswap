@@ -98,7 +98,7 @@ Hook.Add('roundStart', 'crewswap.active', function()
 end)
 
 -- Load the server modules in dependency order; ones that don't exist yet are skipped.
-local MODULES = { 'game', 'patch', 'selftest', 'spawn', 'identity', 'switch', 'presence',
+local MODULES = { 'game', 'patch', 'selftest', 'spawn', 'identity', 'switch', 'offline', 'presence',
   'roundend', 'death', 'crewdown', 'safety', 'admin' }
 local loaded = {}
 for _, name in ipairs(MODULES) do

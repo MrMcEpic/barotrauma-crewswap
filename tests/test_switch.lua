@@ -186,6 +186,17 @@ return {
     W.ccd.Ann = nil
     t.eq(G.homeBodyOf(w.ann), nil)
   end,
+  ['homeBodyOf prefers a living body over an earlier corpse'] = function(t)
+    local G = world(); local w = crew()
+    local corpse = ai{ id = 4, name = 'AnnCorpse', IsDead = true }
+    corpse.Info = w.home.Info
+    Character.CharacterList = { corpse, w.b1, w.home }
+    t.eq(G.homeBodyOf(w.ann), w.home)
+    w.home.Removed = true
+    t.eq(G.homeBodyOf(w.ann), corpse, 'only the corpse is left')
+    corpse.Removed = true
+    t.eq(G.homeBodyOf(w.ann), nil)
+  end,
   ['isPermadeath compares the enum number'] = function(t)
     local G = world()
     t.eq(G.isPermadeath(), false)
@@ -194,7 +205,7 @@ return {
   end,
   ['toggles default to shared + protect'] = function(t)
     local G = world()
-    local tg = G.toggles(); t.eq(tg.pool, 'shared'); t.eq(tg.protect, true)
+    local tg = G.toggles(); t.eq(tg.pool, 'shared'); t.eq(tg.protect, true); t.eq(tg.offlinebots, true)
   end,
   ['request switches: nil then target, old body reset, records kept'] = function(t)
     local _, SW = world(); local w = crew()

@@ -97,7 +97,7 @@ local function world()
                     Send = function(m, conn) W.sent[#W.sent + 1] = { m = m, conn = conn } end,
                     Receive = function() end }
   local reg = registry.new()
-  _G.CS = { active = true, lockdown = false, reg = reg, failed = {}, pending = {}, keepGuard = false }
+  _G.CS = { active = true, campaignOk = true, lockdown = false, reg = reg, failed = {}, pending = {}, keepGuard = false }
   function CS.fail(r) CS.failed[#CS.failed + 1] = r; CS.active = false; CS.lockdown = true end
   function CS.sidOfInfo(info)
     local sid = reg:sidOf(info.ID)
@@ -217,6 +217,29 @@ return {
     w.annHome.Info.PermanentlyDead = true
     kill(w.annHome)
     t.eq(W.ccd.Ann.applied, 0)
+  end,
+  ['kill (Permadeath) after a lockdown: a body the mod spawned or released still dies for good'] = function(t)
+    world(); local w = crew(); setPermadeath()
+    CS.absent = { [w.annHome.Info.ID] = { cd = W.ccd.Ann, body = w.annHome } }   -- an offline bot / released home
+    CS.fail('test lockdown')
+    t.eq(CS.active, false); t.eq(CS.campaignOk, true)
+    w.annHome.Wallet.Balance = 50
+    kill(w.annHome)
+    t.eq(W.ccd.Ann.applied, 1, 'tracked: permadeath applied')
+    t.eq(W.campaign.Bank.given, 50)
+    -- untracked undriven home during a lockdown: left to vanilla, as before
+    world(); w = crew(); setPermadeath()
+    CS.absent = {}
+    CS.fail('test lockdown')
+    kill(w.annHome)
+    t.eq(W.ccd.Ann.applied, 0, 'untracked: vanilla')
+    -- not our campaign at all (Ironman, version): nothing
+    world(); w = crew(); setPermadeath()
+    CS.absent = { [w.annHome.Info.ID] = { cd = W.ccd.Ann, body = w.annHome } }
+    CS.active, CS.campaignOk = false, false
+    kill(w.annHome)
+    t.eq(W.ccd.Ann.applied, 0, 'campaign not ours')
+    CS.absent = nil
   end,
   ['kill: vanilla sees no driver; postfix restores it and re-points CharacterInfo at the home'] = function(t)
     world(); local w = crew()

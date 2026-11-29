@@ -13,6 +13,19 @@ local function start()
 end
 
 return {
+  ['offline bot: its CCD sid at the snapshot and at both checks passes (no roster entry)'] = function(t)
+    local snap = integrity.snapshot({ ccd = { 'homeA', 'offB' }, roster = { 'bot1' }, table = { 'homeA', 'offB', 'bot1' } })
+    for _, label in ipairs({ 'pre-save', 'post-save' }) do
+      local ok, problems = integrity.check(snap, { ccd = { 'offB', 'homeA' }, roster = { 'bot1' },
+                                                   table = { 'homeA', 'offB', 'bot1' } }, NONE)
+      t.eq(ok, true, label); t.eq(#problems, 0, table.concat(problems, '; '))
+    end
+  end,
+  ['offline bot regression: its sid in the CCD and the roster is duplicate'] = function(t)
+    local snap = integrity.snapshot({ ccd = { 'homeA', 'offB' }, roster = { 'bot1' } })
+    local ok, problems = integrity.check(snap, { ccd = { 'homeA', 'offB' }, roster = { 'bot1', 'offB' } }, NONE)
+    t.eq(ok, false); t.ok(has(problems, 'duplicate offB'), table.concat(problems, '; '))
+  end,
   ['clean round passes'] = function(t)
     local ok, problems = integrity.check(start(),
       { ccd = { 'homeB', 'homeA' }, roster = { 'bot2', 'bot1' }, table = { 'homeA', 'bot1' } }, NONE)

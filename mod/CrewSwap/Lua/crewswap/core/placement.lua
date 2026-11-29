@@ -46,15 +46,30 @@ function M.rejoin(player, views, toggles)
   return pick(player, views, toggles, {})
 end
 
+-- The owner's way back into their own home body (a released home, or their offline
+-- bot). It needn't be conscious: vanilla gives an owner control of an incapacitated body
+-- (GameServer.cs:437-466 tests only !IsDead). Someone else driving it is evicted (evictKey);
+-- a body still bound to a client that is gone ('remote:?') is not.
+-- → targetId, evictKey | nil
+function M.homeReturnTarget(player, views, toggles)
+  if player.homeId == nil then return nil end
+  for _, v in ipairs(views) do
+    if v.id == player.homeId then
+      if not (v.crew and v.alive and not v.removed and v.isAI) then return nil end
+      if v.controller == nil then return v.id end
+      if v.controller == player.key or v.controller == 'remote:?' then return nil end
+      return v.id, v.controller
+    end
+  end
+  return nil
+end
+
 -- A rejoiner whose body was handed back has no character: if rejoin() has nowhere to send them,
--- fall back to their own home body when it is Free for them.
+-- fall back to their own home body. → targetId, evictKey | nil
 function M.rejoinTarget(player, views, toggles)
   local id = M.rejoin(player, views, toggles)
   if id ~= nil or player.homeId == nil then return id end
-  for _, v in ipairs(views) do
-    if v.id == player.homeId and rules.isFree(v, toggles, player.key) then return v.id end
-  end
-  return nil
+  return M.homeReturnTarget(player, views, toggles)
 end
 
 return M

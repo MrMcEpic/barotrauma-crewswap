@@ -14,7 +14,7 @@ function M.plan(info, path)
   local keep = info.inRoster == true and not info.inCCD and not info.permadeath and info.cause ~= 'none'
   return {
     keep = keep,
-    -- vanilla penalises a player death only when the round saves; a disconnect is no death
+    -- vanilla penalizes a player death only when the round saves; a disconnect is no death
     penalty = keep and path ~= 'unsaved' and info.cause == 'other',
     clearHealth = keep,
     -- on a transition the body was despawned, so its items are already in a duffel bag

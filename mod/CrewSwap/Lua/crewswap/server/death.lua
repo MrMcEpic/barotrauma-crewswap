@@ -7,6 +7,7 @@ if not SERVER then return end
 local P = require('crewswap.server.patch')
 local G = require('crewswap.server.game')
 local SW = require('crewswap.server.switch')
+local offline = require('crewswap.core.offline')
 
 local D = { errors = {} }   -- errors[name] = callback errors so far
 
@@ -52,11 +53,17 @@ end
 
 -- Vanilla applies permadeath only through a driving client, so a player's home the AI was
 -- running (its owner plays someone else, or it was released) would just die normally and
--- respawn next round. Under permadeath the character who died stays permanently dead.
+-- respawn next round. Under permadeath the character who died stays permanently dead. After a
+-- mid-round lockdown this still holds for the bodies the mod spawned or released this round
+-- (CS.absent), so an offline character's bot death stays permanent (ApplyPermadeath is a state
+-- vanilla saves).
 local function undrivenPermadeath(ch, cause)
-  if not CS.active or not G.isPermadeath() or cause == CauseOfDeathType.Disconnected then return end
   local info = ch.Info
-  if info == nil or info.PermanentlyDead == true or G.controllerOf(ch) ~= nil or not G.isCrew(ch) then return end
+  if info == nil then return end
+  if not offline.permadeathApplies({ campaignOk = CS.campaignOk == true, active = CS.active == true,
+      permadeath = G.isPermadeath() == true, disconnected = cause == CauseOfDeathType.Disconnected,
+      tracked = CS.absent ~= nil and CS.absent[info.ID] ~= nil }) then return end
+  if info.PermanentlyDead == true or G.controllerOf(ch) ~= nil or not G.isCrew(ch) then return end
   local campaign = G.campaign()
   local ccd = campaign and campaign:GetCharacterData(info)
   if ccd == nil then return end   -- a bot: vanilla drops it at round end

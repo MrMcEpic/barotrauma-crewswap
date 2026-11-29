@@ -21,6 +21,29 @@ return {
     t.eq(c.op, 'protect'); t.eq(c.value, false)
     t.eq(C.parse('!crewswap protect on').value, true)
   end,
+  ['offlinebots on|off'] = function(t)
+    local c = C.parse('!crewswap offlinebots off')
+    t.eq(c.op, 'offlinebots'); t.eq(c.value, false)
+    t.eq(C.parse('!crewswap OfflineBots ON').value, true)
+    local bad = C.parse('!crewswap offlinebots maybe')
+    t.eq(bad.op, 'error'); t.eq(bad.text, '[CrewSwap] Usage: !crewswap offlinebots on|off')
+    t.eq(C.parse('!crewswap offlinebots').op, 'error')
+    t.ok(C.parse('!crewswap nope').text:find('offlinebots on|off', 1, true), 'general usage lists it')
+  end,
+  ['an old two-line config turns offline bots on'] = function(t)
+    local d = C.configDecode('pool=own\nprotect=off\n')
+    t.eq(d.offlinebots, true); t.eq(d.pool, 'own')
+    t.eq(C.configDecode('offlinebots=banana\n').offlinebots, true)
+    t.eq(C.DEFAULTS.offlinebots, true)
+  end,
+  ['status text says what happens to offline players'] = function(t)
+    local on = C.statusText({ pool = 'shared', protect = true, offlinebots = true }, { active = true })
+    t.ok(on:find('Offline players: AI bots.', 1, true), on)
+    local off = C.statusText({ pool = 'shared', protect = true, offlinebots = false }, { active = true })
+    t.ok(off:find('Offline players: not spawned.', 1, true), off)
+    local old = C.statusText({ pool = 'shared', protect = true }, { active = true })
+    t.ok(old:find('Offline players: AI bots.', 1, true), 'a missing key means on')
+  end,
   ['check'] = function(t) t.eq(C.parse('!crewswap check').op, 'check') end,
   ['owner with quoted names'] = function(t)
     local c = C.parse('!crewswap owner "Kim Lee" "Zoë Park"')
@@ -38,15 +61,16 @@ return {
   end,
   ['config round trip'] = function(t)
     local s = C.configEncode({ pool = 'own', protect = false })
-    t.eq(s, 'pool=own\nprotect=off\n')
+    t.eq(s, 'pool=own\nprotect=off\nofflinebots=on\n')
     local d = C.configDecode(s)
-    t.eq(d.pool, 'own'); t.eq(d.protect, false)
-    t.eq(C.configEncode({ pool = 'shared', protect = true }), 'pool=shared\nprotect=on\n')
+    t.eq(d.pool, 'own'); t.eq(d.protect, false); t.eq(d.offlinebots, true)
+    t.eq(C.configEncode({ pool = 'shared', protect = true, offlinebots = false }), 'pool=shared\nprotect=on\nofflinebots=off\n')
+    t.eq(C.configDecode('pool=shared\nprotect=on\nofflinebots=off\n').offlinebots, false)
   end,
   ['config defaults on garbage'] = function(t)
     for _, s in ipairs({ '', 'garbage\n\x00\xff', 'pool=banana\nprotect=perhaps\n', 'pool\n=\n' }) do
       local d = C.configDecode(s)
-      t.eq(d.pool, 'shared'); t.eq(d.protect, true)
+      t.eq(d.pool, 'shared'); t.eq(d.protect, true); t.eq(d.offlinebots, true)
     end
     t.eq(C.configDecode(nil).pool, 'shared')
     local half = C.configDecode('protect=off\r\n')

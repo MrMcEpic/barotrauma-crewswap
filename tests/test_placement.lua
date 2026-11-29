@@ -53,9 +53,35 @@ return {
     t.eq(placement.rejoinTarget({ key = 'acct:B', homeId = 20 }, vs, OFF), 20)
     t.eq(placement.rejoinTarget({ key = 'acct:B', homeId = 20, last = 'sBot' }, vs, ON), 20)
   end,
-  ['rejoinTarget leaves a taken home alone'] = function(t)
+  ['rejoinTarget reclaims a home someone else drives: target + evict'] = function(t)
     local vs = views(); vs[2].controller = 'acct:A'
-    t.eq(placement.rejoinTarget({ key = 'acct:B', homeId = 20 }, vs, OFF), nil)
+    local id, evict = placement.rejoinTarget({ key = 'acct:B', homeId = 20 }, vs, OFF)
+    t.eq(id, 20); t.eq(evict, 'acct:A')
+  end,
+  ['homeReturnTarget: an unconscious own home is fine'] = function(t)
+    local vs = views(); vs[2].controller = nil; vs[2].conscious = false
+    local id, evict = placement.homeReturnTarget({ key = 'acct:B', homeId = 20 }, vs, ON)
+    t.eq(id, 20); t.eq(evict, nil)
+    t.eq(placement.rejoinTarget({ key = 'acct:B', homeId = 20, last = 'sBot' }, vs, ON), 20)
+  end,
+  ['homeReturnTarget refuses a dead, removed, non-AI or non-crew home'] = function(t)
+    for _, o in ipairs({ { alive = false }, { removed = true }, { isAI = false }, { crew = false } }) do
+      local vs = views(); vs[2].controller = nil
+      for k, v in pairs(o) do vs[2][k] = v end
+      t.eq(placement.homeReturnTarget({ key = 'acct:B', homeId = 20 }, vs, OFF), nil)
+    end
+    t.eq(placement.homeReturnTarget({ key = 'acct:B' }, views(), OFF), nil, 'no home')
+  end,
+  ['homeReturnTarget never evicts a gone client\'s body or the owner themself'] = function(t)
+    local vs = views(); vs[2].controller = 'remote:?'
+    t.eq(placement.homeReturnTarget({ key = 'acct:B', homeId = 20 }, vs, OFF), nil)
+    vs[2].controller = 'acct:B'
+    t.eq(placement.homeReturnTarget({ key = 'acct:B', homeId = 20 }, vs, OFF), nil)
+  end,
+  ['rejoinTarget order unchanged: last played first under protect off'] = function(t)
+    local vs = views(); vs[2].controller = nil
+    local id, evict = placement.rejoinTarget({ key = 'acct:B', homeId = 20, last = 'sBot' }, vs, OFF)
+    t.eq(id, 30); t.eq(evict, nil)
   end,
   ['lastPlayed picks greatest lastAt'] = function(t)
     local chars = { s1 = { last = 'acct:A', lastAt = 5 }, s2 = { last = 'acct:A', lastAt = 9 },

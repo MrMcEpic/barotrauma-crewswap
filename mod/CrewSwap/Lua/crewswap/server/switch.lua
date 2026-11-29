@@ -40,6 +40,8 @@ local function isTraitor(client)
   return ch ~= nil and tm ~= nil and tm:IsTraitor(ch) == true
 end
 
+SW.isTraitor = isTraitor
+
 local function hasHome(client)
   local campaign = G.campaign()
   return campaign ~= nil and campaign:GetClientCharacterData(client) ~= nil

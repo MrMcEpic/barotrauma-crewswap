@@ -38,4 +38,35 @@ function F.buffer()
   return b
 end
 
+-- A CharacterInfo double for the offline-bots code (server/offline.lua).
+local nextInfo = 500
+function F.info(o)
+  nextInfo = nextInfo + 1
+  local i = { ID = nextInfo, Name = 'Info' .. nextInfo, Job = { Prefab = 'job' }, TeamID = 0,
+              PermanentlyDead = false, Discarded = false, StartItemsGiven = false, CauseOfDeath = nil,
+              LastRewardDistribution = nil }
+  for k, x in pairs(o or {}) do i[k] = x end
+  return i
+end
+
+-- A CharacterCampaignData double: the fields and methods the offline-bots code reads. `acct` is
+-- the owner's AccountId string; MatchesClient compares it with client.AccountId. calls records
+-- the Apply*/SpawnInventoryItems order; itemsThrow makes SpawnInventoryItems raise.
+function F.ccd(o)
+  local cd = { Name = 'Owner', acct = 'STEAM_A', HasSpawned = false, HasItemData = false,
+               ChosenNewBotViaShuttle = false, WalletData = nil, calls = {} }
+  for k, x in pairs(o or {}) do cd[k] = x end
+  cd.CharacterInfo = cd.CharacterInfo or F.info({ Name = cd.Name })
+  cd.AccountId = { StringRepresentation = cd.acct }
+  function cd:MatchesClient(c) return c.AccountId ~= nil and c.AccountId.StringRepresentation == self.acct end
+  function cd:SpawnInventoryItems(ch, inv)
+    self.calls[#self.calls + 1] = 'items'
+    if self.itemsThrow then error('item spawn failed') end
+  end
+  function cd:ApplyHealthData(ch) self.calls[#self.calls + 1] = 'health' end
+  function cd:ApplyOrderData(ch) self.calls[#self.calls + 1] = 'orders' end
+  function cd:ApplyWalletData(ch) self.calls[#self.calls + 1] = 'wallet' end
+  return cd
+end
+
 return F

@@ -80,4 +80,22 @@ return {
     end end,
   ['cooldown message includes seconds'] = function(t) t.ok(rules.message('cooldown', 2):find('2', 1, true)) end,
   ['cooldown messages differ per seconds'] = function(t) t.ok(rules.message('cooldown', 2) ~= rules.message('cooldown', 1)) end,
+  -- An offline player's bot is a home (homeOf = the absent owner) driven by nobody.
+  ['offline bot: protect x pool matrix for owner, other player and an admin-assigned owner'] = function(t)
+    local cases = {
+      -- protect, pool,     owner B, other A, assigned owner C
+      { true,  'shared', true,  false, false },
+      { true,  'own',    true,  false, false },
+      { false, 'shared', true,  true,  true  },
+      { false, 'own',    true,  false, true  },
+    }
+    for _, c in ipairs(cases) do
+      local tg = { protect = c[1], pool = c[2] }
+      local v = F.view{ homeOf = 'acct:B', owner = 'acct:C' }
+      local label = 'protect=' .. tostring(c[1]) .. ' pool=' .. c[2]
+      t.eq(rules.isFree(v, tg, 'acct:B'), c[3], label .. ' owner')
+      t.eq(rules.isFree(v, tg, 'acct:A'), c[4], label .. ' other')
+      t.eq(rules.isFree(v, tg, 'acct:C'), c[5], label .. ' assigned')
+    end
+  end,
 }
