@@ -12,8 +12,15 @@ character goes down.
 - Download: [GitHub Releases](https://github.com/MrMcEpic/barotrauma-crewswap/releases)
 - [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3827463751)
 
+> [!IMPORTANT]
+> **Game 1.15:** the current code on `main` targets Barotrauma **1.15.33** with the
+> **LuaCsForBarotrauma** plugin, and the dedicated server needs LuaCs's `DisableLuaSandbox=true`
+> setting (players don't). CrewSwap 0.10.0 and older were built for game 1.13.5 with the old LuaCs
+> and switch themselves off on 1.15. The 1.15 port is not in a release yet; see the
+> [changelog](CHANGELOG.md).
+
 > [!WARNING]
-> **CrewSwap 0.9.0 is a beta.** All of the server-side logic is covered by unit tests and passed an
+> **CrewSwap is a beta.** All of the server-side logic is covered by unit tests and passed an
 > 18-scenario automated test run on a real dedicated server, but live switching with two or more human
 > players has **not** been fully play-tested yet. Expect rough edges, keep backups of campaigns you care
 > about, and please [open an issue](https://github.com/MrMcEpic/barotrauma-crewswap/issues) if something
@@ -39,17 +46,18 @@ use it.
 - **Keep playing after death.** When the character you are driving dies, pick another free crew
   member from the crew list instead of spectating.
 - **Per-character wallets.** Money belongs to the character, not the player; round-end pay goes
-  to the character you were driving (on save-and-quit it goes to each player's own character).
+  to the character you were driving, on a level transition and on save-and-quit alike.
 - **Dead crew come back.** Outside Permadeath, crew members who aren't anyone's own character are
   no longer deleted when they die; they return as bots at the start of the next round (with
   vanilla's death penalty after a saved round).
 - **Safety first.** Version check on start-up (the mod switches itself off on a game version it
-  was not built for, and warns on a different LuaCs build), a patch-install audit, an end-of-round integrity check that
+  was not built for, and warns on a different LuaCs version), a patch-install audit, an end-of-round integrity check that
   refuses to write a broken save, a lockdown mode, and 20 kept campaign backups instead of 3.
 - **Ironman-aware.** CrewSwap stays off in Ironman campaigns.
 - **Pure Lua, no C#.** The package ships no C#, so nobody gets a "this mod wants to run code"
-  prompt. The server half does need LuaCs's server Lua to stay unsandboxed (LuaCs's C# run policy
-  left at its default).
+  prompt because of CrewSwap, and players keep LuaCs's default sandbox. The server half needs the
+  server's Lua sandbox off (`DisableLuaSandbox=true`), because its save safety net uses game types
+  the sandbox refuses.
 
 See [Differences from vanilla](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/vanilla-differences.html)
 for every behaviour change while the mod is active.
@@ -58,18 +66,24 @@ for every behaviour change while the mod is active.
 
 | | Needs |
 |---|---|
-| Game | Barotrauma **1.13.5.x** |
-| Server | [Lua for Barotrauma (LuaCsForBarotrauma)](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) installed server-side (tested against **the build at commit `c6e8829`**; other builds get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)), with its C# run policy left at its default, plus CrewSwap |
-| Every player | **Client-side** Lua for Barotrauma, plus CrewSwap (downloaded automatically from the server, or subscribed on the Workshop) |
+| Game | Barotrauma **1.15.33.x** |
+| Server | [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) (Workshop 2559634234, tested with **1.0.121**; other versions get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)) with **`DisableLuaSandbox=true`** set in the server's `Data/Mods/LuaCsForBarotrauma/SettingsData.xml`, plus CrewSwap |
+| Every player | LuaCsForBarotrauma enabled with its **default** settings, plus CrewSwap (downloaded automatically from the server, or subscribed on the Workshop) |
 
-CrewSwap compares the server's LuaCs commit at start-up. LuaCs updates through the Workshop, so
-on any other LuaCs build CrewSwap logs a `[CrewSwap] WARNING: built for LuaCs ...` line and keeps
-going; its patch-install audit and runtime checks still switch it off if something
-breaks. A different **game** version does switch it off (`OFF: version mismatch`) until an
-updated release is out.
+Since game 1.15, LuaCs is a normal Workshop mod (a native plugin); it no longer replaces the
+game executable and needs no launch option. CrewSwap reads the LuaCsForBarotrauma version at
+start-up. LuaCs updates through the Workshop, so on any other version CrewSwap logs a
+`[CrewSwap] WARNING: built for LuaCs ...` line and keeps going; its patch-install audit, boot
+probes and runtime checks still switch it off if something breaks. A different **game** version
+does switch it off (`OFF: version mismatch`) until an updated release is out, and so does a
+server with the Lua sandbox on (`OFF: the server's Lua sandbox is on`) or with the Home & Harbor
+DLC enabled (not supported yet).
 
-Players without client-side LuaCs can still join and play normally; they just can't switch, and
-CrewSwap tells them so in chat.
+**Turning the sandbox off affects every Lua mod on that server**: they all run unrestricted.
+Only run server-side Lua mods you trust alongside CrewSwap.
+
+Players without LuaCsForBarotrauma can still join and play normally; they just can't switch, and
+CrewSwap tells them in chat which mod to enable.
 
 ## Quick install
 
@@ -78,18 +92,34 @@ and [Client installation](https://mrmcepic.github.io/barotrauma-crewswap/book/gu
 
 ### Server (dedicated)
 
-1. Install Lua for Barotrauma on the server, following the server instructions on
-   [its Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234).
-2. Download `CrewSwap-0.9.0.zip` from [Releases](https://github.com/MrMcEpic/barotrauma-crewswap/releases)
-   and unzip it into the server's `LocalMods` folder, so you end up with `LocalMods/CrewSwap/filelist.xml`.
-3. Enable the package: add `<package path="LocalMods/CrewSwap/filelist.xml"/>` under
-   `<regularpackages>` in the server's `config_player.xml` (or enable it in your hosting panel, if it manages that file).
+1. Put [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) in
+   the server's `LocalMods` folder (Workshop item 2559634234) and, with the server stopped, create
+   `Data/Mods/LuaCsForBarotrauma/SettingsData.xml` in the server's working folder:
+
+   ```xml
+   <?xml version="1.0" encoding="utf-8"?>
+   <Configuration>
+     <LuaCsForBarotrauma>
+       <DisableLuaSandbox Value="true" />
+     </LuaCsForBarotrauma>
+   </Configuration>
+   ```
+
+   Don't use an old "install LuaCs" option that replaces the game executable; that is the
+   pre-1.15 LuaCs.
+2. Download the CrewSwap zip from [Releases](https://github.com/MrMcEpic/barotrauma-crewswap/releases)
+   (a release made for game 1.15) and unzip it into the server's `LocalMods` folder, so you end up
+   with `LocalMods/CrewSwap/filelist.xml`.
+3. Enable both packages, LuaCs first: add `<package path="LocalMods/LuaCsForBarotrauma/filelist.xml"/>`
+   and then `<package path="LocalMods/CrewSwap/filelist.xml"/>` under `<regularpackages>` in the
+   server's `config_player.xml` (or enable them in your hosting panel, if it manages that file).
 4. Start the server and look for these lines in the console (the two numbers after
    `patches installed` must match, and there must be no `[CrewSwap] FAIL` or `OFF` line):
 
    ```text
-   [CrewSwap] server loaded build 0.9.0-beta
-   [CrewSwap] running on game 1.13.5.x, LuaCs ...
+   LuaCs running state entered. Running under commit ..., CSharp is ..., Lua sandbox is disabled
+   [CrewSwap] server loaded build <version>
+   [CrewSwap] running on game 1.15.33.x (rev ...), LuaCs 1.0.121
    [CrewSwap] save folder: ...
    [CrewSwap] admin: config: pool=shared protect=on (defaults)
    [CrewSwap] modules loaded: ...
@@ -102,12 +132,12 @@ and [Client installation](https://mrmcepic.github.io/barotrauma-crewswap/book/gu
 
 ### Players
 
-1. Install **client-side** Lua for Barotrauma as described on
-   [its Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234). Keep the
-   Lua for Barotrauma Workshop package itself **disabled** in your mod list, as that page explains.
+1. Subscribe to [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
+   and **enable** it in your mod list, with its default settings. (If you still have the old
+   pre-1.15 LuaCs launch option in Steam, remove it.)
 2. Join a CrewSwap server; the mod downloads automatically. (Or subscribe to CrewSwap on the Workshop.)
 3. Optional check: press F3 in game to open the console and look for
-   `[CrewSwap] client loaded build 0.9.0-beta`.
+   `[CrewSwap] client loaded build <version>`.
 
 ## Quick usage
 
@@ -124,7 +154,7 @@ More in [Playing with CrewSwap](https://mrmcepic.github.io/barotrauma-crewswap/b
 
 ## Admin commands
 
-Type these in chat. They are hidden from public chat (except when CrewSwap is off for a version mismatch; see [Troubleshooting](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/troubleshooting.html)). `status` works for everyone; the rest
+Type these in chat. They are hidden from public chat (except when CrewSwap is off at start-up, for example for a version mismatch; see [Troubleshooting](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/troubleshooting.html)). `status` works for everyone; the rest
 need an admin.
 
 | Command | What it does |

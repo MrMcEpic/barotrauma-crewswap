@@ -3,17 +3,18 @@
 Take control of any free bot crew member in a [b]multiplayer campaign[/b] by clicking their row in the crew list, just like crew switching in singleplayer. Hop into the medic when someone needs patching up, hand a bot back when you're done, or jump into another crew member when your character goes down.
 
 [h2]BETA[/h2]
-[b]Version 0.10.0 is a beta.[/b] The new offline-bots feature is covered by unit tests only so far. The rest of the server-side logic is covered by unit tests and passed an 18-scenario automated test run on a real dedicated server, but live switching with two or more human players has [b]not[/b] been fully play-tested yet. Expect rough edges, keep backups of campaigns you care about, and please report anything odd on GitHub.
+[b]CrewSwap is a beta.[/b] This version is the port to Barotrauma 1.15 and the new LuaCsForBarotrauma plugin; it is covered by unit tests and start-up self-tests but hasn't been played through with real clients on 1.15 yet. The offline-bots feature has had a server-only test run. The rest of the server-side logic is covered by unit tests and passed an 18-scenario automated test run on a real dedicated server, but live switching with two or more human players has [b]not[/b] been fully play-tested yet. Expect rough edges, keep backups of campaigns you care about, and please report anything odd on GitHub.
 
 [h2]A note on how this was made[/h2]
 CrewSwap was built with AI assistance (Claude), under the direction and review of a real software engineer. It started as a mod for personal use with friends and is shared in case others enjoy it too. If you're not comfortable using AI-assisted mods, no hard feelings at all; you don't have to use it.
 
 [h2]Requirements[/h2]
 [list]
-[*][b]Barotrauma 1.13.5.x[/b]. [b]Barotrauma 1.15 (DLC Companion Update) is not supported yet:[/b] on 1.15 CrewSwap switches itself off and your campaign plays as vanilla. A 1.15 port is in progress.
-[*][b]The server[/b] needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234]Lua for Barotrauma[/url] installed server-side, plus CrewSwap. CrewSwap was tested against [b]LuaCs build c6e8829[/b]: on any other build it logs a warning in the server console and keeps going (its patch-install audit and runtime checks still switch it off if something breaks). Leave LuaCs's C# run policy at its default (CrewSwap's server half needs unsandboxed server Lua; it ships no C#). See the [url=https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html]Requirements page[/url].
-[*][b]Every player[/b] needs [b]client-side[/b] Lua for Barotrauma. Install it as described on the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234]Lua for Barotrauma Workshop page[/url], and keep the Lua for Barotrauma Workshop package itself [b]disabled[/b] in your mod list, as that page explains.
-[*]Players without client-side Lua can still join and play normally; they just can't switch, and CrewSwap tells them so in chat.
+[*][b]Barotrauma 1.15.33.x[/b] (DLC Companion Update). On any other game version CrewSwap switches itself off and your campaign plays as vanilla. CrewSwap 0.10.0 was the last version for game 1.13.5.
+[*][b]The server[/b] needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234]LuaCsForBarotrauma[/url] (tested with [b]1.0.121[/b]; another version only gets a console warning) plus CrewSwap, and the LuaCs setting [b]DisableLuaSandbox=true on the server[/b]. Set it in [b]Data/Mods/LuaCsForBarotrauma/SettingsData.xml[/b] in the server's working folder and restart; without it CrewSwap stays off and says why. CrewSwap's safety net needs game types the Lua sandbox refuses. [b]With the sandbox off, every Lua mod on that server runs unrestricted[/b], so only run server Lua mods you trust there. CrewSwap ships no C#, so CsRunPolicy doesn't matter to it. See the [url=https://mrmcepic.github.io/barotrauma-crewswap/book/guide/server-install.html]Server install page[/url].
+[*][b]Every player[/b] who wants to switch needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234]LuaCsForBarotrauma[/url] subscribed and [b]enabled[/b] in the mod list, with its [b]default settings[/b]. Players don't change the sandbox or any C# setting. Since game 1.15 LuaCs is a normal mod: no launch option, and no replaced game executable.
+[*]Players without LuaCsForBarotrauma can still join and play normally; they just can't switch, and CrewSwap tells them in chat which mod to enable.
+[*]The Home & Harbor DLC isn't supported yet: while a DLC package is enabled on the server, CrewSwap stays off.
 [/list]
 
 [h2]Features[/h2]
@@ -23,11 +24,11 @@ CrewSwap was built with AI assistance (Claude), under the direction and review o
 [*][b]Home protection[/b] (on by default). While you play someone else, other players can't take your own character.
 [*][b]Offline players stay in the crew.[/b] While a player is offline, their own character plays as an AI bot every round, and they get it back when they rejoin. It is still saved as theirs, and home protection decides whether anyone else can take it. Admins can turn this off with [b]!crewswap offlinebots off[/b].
 [*][b]Keep playing after death.[/b] Pick another free crew member from the crew list instead of spectating.
-[*][b]Per-character wallets.[/b] Money belongs to the character; round-end pay goes to the character you were driving (on save-and-quit it goes to each player's own character).
+[*][b]Per-character wallets.[/b] Money belongs to the character; round-end pay goes to the character you were driving, on a level transition and on save-and-quit.
 [*][b]Dead crew come back.[/b] Outside Permadeath, crew members who aren't anyone's own character are no longer deleted when they die; they come back as bots next round.
-[*][b]Safety first.[/b] Version check on start-up (the mod switches itself off on a game version it wasn't built for, and warns on a different LuaCs build), a patch-install audit, an end-of-round integrity check that refuses to write a broken save, a lockdown mode and 20 kept campaign backups instead of 3.
+[*][b]Safety first.[/b] Version check on start-up (the mod switches itself off on a game version it wasn't built for, and warns on a different LuaCs version), a patch-install audit, an end-of-round integrity check that refuses to write a broken save, a lockdown mode and 20 kept campaign backups instead of 3.
 [*][b]Off in Ironman[/b] campaigns.
-[*][b]Pure Lua, no C#.[/b] Ships no C#, so players get no "this mod wants to run code" prompt (the server needs LuaCs's default, unsandboxed server Lua).
+[*][b]Pure Lua, no C#.[/b] Ships no C#, so players get no "this mod wants to run code" prompt because of CrewSwap, and players keep LuaCs's default sandbox (only the server turns it off).
 [/list]
 
 [h2]How to use[/h2]
@@ -40,7 +41,7 @@ CrewSwap was built with AI assistance (Claude), under the direction and review o
 [/list]
 
 [h2]Admin commands[/h2]
-Type these in chat. They're hidden from public chat (except when CrewSwap is off because of a version mismatch). [b]status[/b] works for everyone; the rest need an admin.
+Type these in chat. They're hidden from public chat (except when CrewSwap is off at start-up, for example because of a version mismatch). [b]status[/b] works for everyone; the rest need an admin.
 [list]
 [*][b]!crewswap[/b] or [b]!crewswap status[/b]: is CrewSwap active, pool mode, home protection, offline bots.
 [*][b]!crewswap pool shared|own[/b]: any free crew member can be taken, or only your own character, crew you own and unclaimed crew.

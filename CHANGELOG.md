@@ -4,6 +4,57 @@ All notable changes to CrewSwap are listed here. Versions follow the `modversion
 package. The full, more detailed changelog lives in the
 [documentation](https://mrmcepic.github.io/barotrauma-crewswap/book/changelog.html).
 
+## [Unreleased]
+
+**Game version.** CrewSwap now targets Barotrauma **1.15.33.x** (the DLC Companion Update) with
+the **LuaCsForBarotrauma** plugin (Workshop 2559634234, tested with 1.0.121). Game 1.13.5 and the
+old executable-replacing LuaCs are no longer supported; stay on 0.10.0 for those.
+
+### Changed
+
+- **Server setup:** the dedicated server needs `DisableLuaSandbox=true` for LuaCsForBarotrauma, set
+  in `Data/Mods/LuaCsForBarotrauma/SettingsData.xml` in the server's working folder (then restart).
+  CrewSwap's save safety net raises the game's backups to 20 through `SaveUtil`, which the default
+  Lua sandbox refuses. With the sandbox on, CrewSwap stays off and says why in the console and in
+  chat. Turning the sandbox off lets every Lua mod on that server run unrestricted. Players keep
+  LuaCs's default settings and need no C#.
+- **Players** now just subscribe to and enable LuaCsForBarotrauma like any mod (no launch option).
+  The no-LuaCs chat notice names the Workshop mod to enable.
+- The LuaCs version check now compares the LuaCsForBarotrauma package version (`EXPECT_LUACS =
+  '1.0.121'`) instead of a commit, and still only warns. The start-up line reads `running on game
+  <v> (rev <game build>), LuaCs <version>`.
+- `filelist.xml` targets `gameversion="1.15.33.2"` and declares LuaCsForBarotrauma as an
+  **optional** dependency with CrewSwap sorted below it, so a player without LuaCs can still join.
+- **The save gate moved.** LuaCs no longer allows patches on `SaveUtil`, so a blocked save is now
+  stopped inside `GameSession.Save` and `MultiPlayerCampaign.Save`: CrewSwap makes the game's own
+  save step throw before anything is written. Players see the game's red `Error saving gamesession`
+  line right after CrewSwap's integrity message; that is expected. Each blocked save also adds a
+  backup that is a copy of the last good save.
+- The wallet commit moved to `GameSession.Save` too.
+- **Save-and-quit now pays the driven bodies.** Game 1.15 ends the round before it saves on
+  save-and-quit, like a level transition, so mission pay goes to the character each player is
+  playing and dead kept bots leave their items in a duffel bag. The old save-before-end handling
+  is kept for the DLC ending.
+- Every patch now names its parameter types. The LuaCs plugin resolves an untyped patch on an
+  overloaded method by silently picking the widest overload, so CrewSwap refuses untyped patches
+  except for the two methods whose interface parameter the plugin can't name.
+- Offline bots use the 1.15 spawn-point calls, take their spawn job from the saved job (not a
+  temporary job override), and get their health applied before their items, as vanilla does.
+
+### Added
+
+- New start-up checks: a sandboxed server gets its own `OFF` message; an enabled **Home & Harbor
+  DLC** package switches CrewSwap off (not supported yet); a boot probe checks that LuaCs passes a
+  nil argument from a patch on to the game, which the save gate relies on, and fails closed if not.
+- New selftests: `version-gate`, `patch-zeroarg`, `patch-overloads`, `savefolder`,
+  `safety-savegate`, `safety-nilarg`, `ci-ctor-tuple`, and `offline-spawnpoints` at the first round
+  start.
+
+### Not yet tested
+
+- The port is covered by unit tests and start-up self-tests. It has not been played through with
+  real clients on 1.15 yet.
+
 ## [0.10.0] - beta
 
 **Game version.** This release targets Barotrauma **1.13.5.x** with the last LuaCs build of the old

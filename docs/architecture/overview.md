@@ -48,18 +48,25 @@ These are failures even if switching "works":
 
 ## Constraints
 
-- **Pinned versions.** The build targets Barotrauma 1.13.5.x and was tested against one LuaCs
-  commit (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`). On a game-version mismatch the
-  mod installs no patches and the campaign runs as plain vanilla; a different LuaCs commit only
-  logs a warning, and the patch-install audit and self-tests are the guard (see
-  [Safety](safety.md)). Because of this, nothing the mod stores may ever be *required* to load or
+- **Pinned versions.** The build targets Barotrauma 1.15.33.x and was tested against one
+  LuaCsForBarotrauma version, 1.0.121 (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`).
+  On a game-version mismatch the mod installs no patches and the campaign runs as plain vanilla; a
+  different LuaCs version only logs a warning, and the patch-install audit and boot probes are the
+  guard (see [Safety](safety.md)). Because of this, nothing the mod stores may ever be *required* to load or
   play a save.
 - **Pure Lua, sandboxed on clients.** No `<Assembly>`, no `RunUnrestricted="true"`. Clients run sandboxed Lua
   unless they opt into C#; shipping any C# or unrestricted Lua forces a per-session prompt, and a
   player who declines silently runs without the *whole* package. Sandboxed Lua still has
   `Hook.Patch`, `Networking` and every auto-registered `Barotrauma.*` type, which is all CrewSwap
-  needs. Server-side Lua runs unsandboxed (the version check relies on that). Client code works in
-  both modes, because whether a client is sandboxed depends on its history.
+  needs on the client. The server's Lua must run unsandboxed (`DisableLuaSandbox=true` for
+  LuaCsForBarotrauma, a server-only setting): the save safety net needs `SaveUtil` and .NET types
+  the sandbox refuses, and the mod fails closed with its own message without it. Client code works
+  in both modes.
+- **LuaCs is an optional dependency.** Since game 1.15 LuaCs is a native plugin content package
+  that the server never sends to players. `filelist.xml` names it as an optional dependency
+  (ordering CrewSwap below it), because a hard one would make the game refuse CrewSwap, and so
+  the server, for a player without LuaCs.
+- **No Home & Harbor DLC yet.** With a DLC content package enabled the mod stays off.
 - **The server is authoritative.** Clients only *ask*. Every decision that touches the campaign is
   made, validated and logged on the server.
 - **Admin control is in-game chat.** Many hosting setups ignore the dedicated server's stdin
@@ -97,7 +104,7 @@ Everything else in the mod exists to make that one restore safe:
    |                                    |   |   RESTORE: everyone home,     |
    |  death effects redirected to the   |   |   borrowed bodies -> bots     |
    |  character that actually died      |   |   integrity check (pre/post)  |
-   +------------------------------------+   |  SaveUtil.SaveGame            |
+   +------------------------------------+   |  GameSession.Save (prefixes)  |
                                             |   blocked if a check failed   |
                                             +-------------------------------+
 ```
@@ -193,5 +200,5 @@ vanilla save during a lockdown never throws away CrewSwap's data.
   be a living home.
 - **No custom backup copies.** Instead of copying save files around, the mod raises vanilla's own
   rolling backup count to 20, which admins can already restore from the lobby.
-- **Not kicking players without client-side LuaCs.** They can still play the campaign as vanilla;
+- **Not kicking players without LuaCs.** They can still play the campaign as vanilla;
   they are told once how to enable switching.

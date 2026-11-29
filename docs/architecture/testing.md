@@ -2,9 +2,9 @@
 
 CrewSwap is tested at three levels:
 
-1. **Unit tests** (294 at 0.9.0, 378 with offline bots) run off-game with stock Lua 5.2 against the pure core modules
+1. **Unit tests** (294 at 0.9.0, 378 with offline bots, 416 with the game 1.15 port) run off-game with stock Lua 5.2 against the pure core modules
    and, with fake game globals, against the server and client adapters.
-2. **An in-game selftest** (25 checks plus one live check) proves, on a real server, that every API
+2. **An in-game selftest** (over 30 checks, plus two that run at the first round start) proves, on a real server, that every API
    the mod relies on exists and behaves as assumed.
 3. **Manual play tests** with real clients, following the checklist table below.
 
@@ -14,8 +14,13 @@ dead crew, wallets through restarts and Lua reloads, Permadeath, Ironman, firing
 recovery). **Live two-player switching has not yet been fully play-tested**, which is why the
 release is labelled beta.
 
-**Offline bots** (unreleased) are covered by unit tests only so far: the spawn, the save hooks and
-the rejoin hand-back have not yet run against a real dedicated server or with real players.
+**Offline bots** (0.10.0) are covered by unit tests and a server-only harness run; they have not
+yet been played through with real players.
+
+**The game 1.15 port** (unreleased) is covered by the unit tests, including a source scan that
+every patch names its parameter types, and adds start-up selftests for what changed under it
+(below). It has not yet been played through with real clients on 1.15; the port-specific rows of
+the checklist below are the ones to run first.
 
 ## Unit tests
 
@@ -117,7 +122,7 @@ Restart the server. One second after load, the server console shows a line per c
 [CrewSwap] SELFTEST PASS timing
 [CrewSwap] SELFTEST PASS enum-numbers
 ...
-[CrewSwap] SELFTEST done: 25 passed, 0 failed, 0 skipped
+[CrewSwap] SELFTEST done: <N> passed, 0 failed, <M> skipped
 ```
 
 Delete the file to turn it off. The selftest runs before any campaign is loaded; it creates
@@ -132,25 +137,29 @@ Each module registers its own checks with `ST.add(name, fn)`. A check returns `t
 
 | Module | Checks |
 |---|---|
-| `selftest` | `timing` (`Timing.TotalTime` is a number), `enum-numbers` (`CauseOfDeathType.Disconnected` is a number) |
+| `selftest` | `timing` (`Timing.TotalTime` is a number), `enum-numbers` (`CauseOfDeathType.Disconnected` is a number), `version-gate` (the LuaCs package version was read and server Lua is unsandboxed), `patch-zeroarg` (every `{}` type list resolved as a zero-parameter method), `patch-overloads` (each untyped patch target still has exactly one method of that name, by reflection), `savefolder` (`Game.SaveFolder` is inside the default save folder, the only place LuaCs lets Lua write) |
 | `game` | `list-convert` (`G.list` on `Character.CharacterList` and a plain table) |
 | `spawn` | `create-sig-resolves` |
-| `identity` | `ci-save-attr` (`CharacterInfo.Save` writes `crewswap_*`), `ci-ctor-read` (the XML constructor reads them back), `mirror-io` (mirror write/read round trip, no `.tmp` left) |
+| `identity` | `ci-save-attr` (`CharacterInfo.Save` writes `crewswap_*`), `ci-ctor-read` (the XML constructor reads them back), `ci-ctor-tuple` (the typed XML constructor patch resolved, and with which tuple spelling, and fires), `mirror-io` (mirror write/read round trip, no `.tmp` left) |
 | `switch` | `state-encode`, `ccd-api` (`SetClientCharacterData`, `GetClientCharacterData`, `RemoveCharacterInfo` exist), `crew-views` |
 | `offline` | `offline-patches` (the unsaved-end postfix installed), `offline-api` (every member the offline-bot spawn and save hooks touch exists, `SpawnType.Human` and `MaxPlayers` are numbers) |
 | `presence` | `join-patch-resolves` |
 | `roundend` | `roundend-patches`, `crew-set-add` (immutable set `Add`/`Contains`/`Count` behave), `crew-set-postfix` (the flag enum arrives as a usable number), `revive-apply` (the revive on a real `CharacterInfo`) |
 | `death` | `death-patches`, `death-api` (`ApplyPermadeath`, `Bank`, `IncrementLastUpdateIdForFlag`, wallet and `IReadMessage` members) |
-| `safety` | `safety-patches`, `safety-backups` (`MaxBackupCount` is 20), `safety-api`, `safety-runcheck` |
+| `safety` | `safety-patches`, `safety-savegate` (the three save-gate prefixes resolved, and the game's own write check accepts the normal save path and refuses the blocked one), `safety-nilarg` (re-runs the boot probe: a nil argument from a prefix reaches the game as null), `safety-backups` (`MaxBackupCount` is 20), `safety-api`, `safety-runcheck` |
 | `admin` | `config-roundtrip`, `hire-signature` |
 
 Separately, on the first round of any campaign, `G.checkLiveList()` prints
 `SELFTEST PASS live-crew-list` or `SELFTEST FAIL live-crew-list` (which also switches the mod off).
-This one always runs, with or without the marker file.
+This one always runs, with or without the marker file. With the marker file, the first round
+start also prints `SELFTEST PASS|FAIL offline-spawnpoints` (the 1.15 outpost spawn-point calls
+bind on a live level).
 
 ### Other console lines worth checking after a change
 
-- `[CrewSwap] patches installed: 37/37`
+- `[CrewSwap] patches installed: 39/39`
+- LuaCs's `Lua sandbox is disabled`, and no LuaCs `has multiple overloads` or `Hooks into the
+  modding environment are prohibited` line naming a CrewSwap target
 - `[CrewSwap] round start, active: true` in a campaign round
 - no `[CrewSwap] FAIL` lines and no `... error:` lines
 - `identity: save: minted 0 new ids for N crew` on saves after a restart (non-zero only right after
@@ -165,17 +174,18 @@ on the guide pages ([Playing](../guide/playing.md), [Admin commands](../guide/ad
 
 | Area | What is checked |
 |---|---|
-| Install and handshake | The client downloads the mod and logs the same build as the server; `hello sent ... probes ok`; a client without client-side LuaCs gets the 90 s notice and is not kicked. |
+| Install and handshake | The client downloads the mod and logs the same build as the server; `hello sent ... probes ok`; a client without LuaCsForBarotrauma is not refused by the game (the dependency is optional), plays vanilla, gets the 90 s notice and is not kicked; enabling LuaCs for the first time with default settings is enough. |
+| Game 1.15 start-up | A sandboxed server (`DisableLuaSandbox` off) shows the sandbox `OFF` line and chat notice; with it on, `running on game 1.15.33...`; an enabled DLC package shows the DLC notice. |
 | Activity | Active in a normal multiplayer campaign; inactive (with the notice) in Ironman; inactive in sandbox and mission rounds, including a sandbox round right after a campaign; the version-mismatch and FAIL notices. |
-| Switching | Click a bot to take it; "Now playing"; taken rows greyed and labelled; the body you left resumes its orders; 3 s cooldown; dragging rows and order buttons do not switch; two players clicking the same bot at once; no switching during the round-end summary; first-time joiners must spawn once. |
+| Switching | Click a bot to take it (and, after its row is rebuilt, it stays clickable); "Now playing"; taken rows greyed and labelled; the body you left resumes its orders; 3 s cooldown; dragging rows and order buttons do not switch; two players clicking the same bot at once; no switching during the round-end summary; first-time joiners must spawn once. |
 | Presence | Disconnect hands the body to the AI (and it is not killed later); rejoin with protect on and off; round-start placement with protect on (everyone home) and off (last played). |
 | Offline bots | An offline player's character spawns as a bot at round start and is in the save exactly once; protect on, protect off and `own` pool rules for taking it; mid-round rejoin into the bot (idle, unconscious, driven by another player, that player in a conversation); its death while the owner is away in MidRound, BetweenRounds and Permadeath; `!crewswap offlinebots off` and `on`; removing CrewSwap afterwards leaves the character intact; a lockdown with a living offline bot. |
-| Round end | Level transition and save-and-quit with players in borrowed bodies: everyone stored once, items and skills kept; idle homes get mission XP. |
+| Round end | Level transition and save-and-quit (at a friendly outpost) with players in borrowed bodies: everyone stored once, items and skills kept; idle homes get mission XP; on 1.15 save-and-quit pays the driven bodies. |
 | Dead crew | A dead bot comes back next round with the skill penalty (transition) or without (unsaved end); items in a duffel bag after a transition. |
 | Wallets | A bot's money survives a transition and a restart; an unsaved end reverts it with the player characters'. |
 | Death | Death in a borrowed body: corpse stays, switch on at once; vanilla respawn of the home; Permadeath: the dead character is permanently dead, the driver is not made a spectator, homes' money banked, a new home adopted; undriven permadeath. |
 | Crew down | The 120 s grace window with its three messages; switching in cancels it; nobody switching ends the round as vanilla. |
-| Safety | The forced integrity failure: nothing written, reload, lobby held, `!crewswap check` lifts it; data kept through a lockdown; firing and permadeath across two rounds produce no false alarm; vanilla "create new character" produces no false alarm. |
+| Safety | The forced integrity failure: nothing written (the `.save` and `_CharacterData.xml` unchanged; players see CrewSwap's message, then the game's `Error saving gamesession`), reload, lobby held, `!crewswap check` lifts it; data kept through a lockdown; firing and permadeath across two rounds produce no false alarm; vanilla "create new character" produces no false alarm. |
 | Admin | Commands never appear in chat; non-admins refused; settings persist across a restart; own pool: hiring, first-play claims, `owner` reassignment, hires made before own mode. |
 | Restarts | A server restart and a Lua reload mid-campaign keep every character's id, level and money. |
 

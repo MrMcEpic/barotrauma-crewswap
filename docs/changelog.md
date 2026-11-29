@@ -3,6 +3,80 @@
 All notable changes to CrewSwap are listed here. Versions follow the `modversion` of the content
 package.
 
+## Unreleased
+
+**Game version.** CrewSwap now targets Barotrauma **1.15.33.x** (the DLC Companion Update) with
+the **LuaCsForBarotrauma** plugin (Workshop 2559634234, tested with 1.0.121). Since 1.15, LuaCs is
+a native plugin content package instead of a replaced game executable. Game 1.13.5 and the old
+LuaCs are no longer supported; stay on 0.10.0 for those.
+
+### Changed
+
+- **The server needs `DisableLuaSandbox=true`.** Set it for LuaCsForBarotrauma in
+  `Data/Mods/LuaCsForBarotrauma/SettingsData.xml` in the server's working folder, then restart (see
+  [Server install](guide/server-install.md#1-install-luacsforbarotrauma-and-turn-off-the-server-sandbox)).
+  CrewSwap's safety net raises the game's rolling backups to 20 through `SaveUtil`, a type the
+  default Lua sandbox refuses, and copying saves from sandboxed Lua isn't possible either. With the
+  sandbox on, CrewSwap stays off and says why in the console and at every round start. With it off,
+  every Lua mod on that server runs unrestricted, so only run server Lua mods you trust there.
+- **Players need nothing unsafe.** They subscribe to and enable LuaCsForBarotrauma with its
+  default settings (no launch option, no sandbox or C# change). The no-LuaCs notice now reads
+  `To switch between crew, subscribe to and enable the "LuaCsForBarotrauma" Workshop mod
+  (2559634234), then rejoin.`
+- **Version check.** `EXPECT_GAME` is `1.15.33` (any 1.15.33.x). `EXPECT_LUACS` is now the
+  LuaCsForBarotrauma package version, `1.0.121`, compared exactly; a different version still only
+  warns (`continuing (patch audit and boot probes still guard)`). The start-up line is
+  `running on game <v> (rev <game build>), LuaCs <version>`.
+- **`filelist.xml`** targets `gameversion="1.15.33.2"` and declares LuaCsForBarotrauma as an
+  *optional* dependency with `order="Below"`, so the game sorts CrewSwap below LuaCs. A hard
+  dependency would make the game refuse CrewSwap, and so the server, for a player without LuaCs.
+- **The save gate moved** (see [Safety](architecture/safety.md#what-a-failure-does)). LuaCs now
+  refuses patches on `SaveUtil`, so a save that failed the integrity check is stopped one level
+  down, in two layers: `MultiPlayerCampaign.Save` gets a nil element and throws before it writes
+  `<save>_CharacterData.xml`, and `GameSession.Save` gets a path the game's `SaveSafe` refuses.
+  The game catches the error and writes nothing. Players see its red `Error saving gamesession`
+  line after CrewSwap's integrity message; that is expected. Because the game backs up the old save
+  first, each blocked save adds one backup (a copy of the last good save), and at 20 backups that
+  pushes out the oldest; copy the backups away before clearing a lockdown that keeps coming back.
+- **The wallet commit** moved from `SaveUtil.SaveGame` to `GameSession.Save`, still before the
+  records are written.
+- **Save-and-quit pays the driven bodies.** In game 1.15, save-and-quit ends the round before it
+  saves, in the same order as a level transition. Mission pay now goes to the character each
+  player is playing, dead kept bots leave their items in a duffel bag, and the revive takes the
+  transition path. The handling for the old save-before-end order stays for the DLC ending.
+- **Typed patches.** The plugin resolves an untyped patch on an overloaded method by picking the
+  overload with the most parameters and only logging a warning, so a new overload could silently
+  move a patch. Every patch now names its parameter types (`{}` for none); `P.patch` refuses an
+  untyped patch except for `GameServer.EndGame` and `GameServer.ReadTakeOverBotMessage`, whose
+  interface parameters the plugin can't name, and the selftest checks those still have one
+  overload. A unit test scans the source for untyped patches.
+- **1.15 signatures** for `CharacterInfo.Save` (four parameters), the `CharacterInfo` XML
+  constructor (a `(Identifier, Identifier)` tuple, tried in two spellings), `GameSession.EndRound`,
+  `CampaignMode.TryHireCharacter` and the others.
+- **Offline bots** use the 1.15 spawn-point calls (`Level.ShouldSpawnCrewInsideOutpost`,
+  `CrewManager.GetOutpostSpawnpoints`), pick the spawn from the saved job rather than a temporary
+  job override, and get health applied before items, matching vanilla's 1.15 spawn.
+- The client passes `AddCharacter`'s new optional arguments explicitly when it rebuilds a crew
+  row, with a one-argument fallback.
+- The config folder is created with LuaCs's own `File.CreateDirectory`.
+
+### Added
+
+- **Sandbox message.** A sandboxed server now gets its own explanation instead of
+  `version mismatch (server Lua is sandboxed)`.
+- **Home & Harbor DLC guard.** With any DLC content package enabled, CrewSwap stays off and says
+  so. The DLC can turn crew members into outpost dwellers mid-round, which CrewSwap doesn't handle
+  yet.
+- **Boot probe.** At load, CrewSwap checks that LuaCs passes a nil argument from a patch on to the
+  game as null (the save gate depends on it), and switches itself off if not.
+- **Selftests:** `version-gate`, `patch-zeroarg`, `patch-overloads`, `savefolder`,
+  `safety-savegate`, `safety-nilarg`, `ci-ctor-tuple`, and `offline-spawnpoints` at the first round
+  start of a selftest boot.
+
+### Testing
+
+- 416 unit tests pass. The port has not yet been played through with real clients on 1.15.
+
 ## 0.10.0 (beta)
 
 **Game version.** This release targets Barotrauma **1.13.5.x** with the last LuaCs build of the old

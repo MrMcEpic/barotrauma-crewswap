@@ -11,11 +11,12 @@ Files in this folder:
 ## Before you start
 
 - You need a Steam account that owns Barotrauma, with the game at the version CrewSwap targets
-  (1.13.5.x).
+  (1.15.33.x), and LuaCsForBarotrauma enabled in the client so you can check the build loads
+  (F3: `[CrewSwap] client loaded build ...`).
 - Build the release package from a clean checkout of the release tag:
 
   ```sh
-  tools/package.sh 0.9.0 beta      # -> dist/CrewSwap-0.9.0.zip, BUILD 0.9.0-beta
+  tools/package.sh 0.11.0 beta     # -> dist/CrewSwap-0.11.0.zip, BUILD 0.11.0-beta (example)
   ```
 
   **Publish the contents of this zip, not the raw `mod/CrewSwap` folder.** The server and every
@@ -33,7 +34,8 @@ Files in this folder:
 5. Set the title to `CrewSwap` and paste `workshop/description.bbcode` into the description box.
 6. The **Version** box is pre-filled from `filelist.xml` (and the game bumps it automatically if
    it matches the version already on the Workshop). Make sure it says the release version, e.g.
-   `0.9.0`, matching `MODVERSION` in the package.
+   `0.11.0`, matching `MODVERSION` in the package. Check that the game version shown for the
+   package is 1.15.33.2 (from `gameversion` in `filelist.xml`).
 7. Fill in the change note (copy the release's changelog entry), pick tags, and set **Visibility**
    (Private or Friends-only first is a good idea for a smoke test), then click **Publish**.
 8. When it finishes, the game may open the Steam overlay to ask you to accept the Steam Workshop
@@ -42,8 +44,11 @@ Files in this folder:
 ## After publishing
 
 1. On the item's Workshop page (in a browser or the Steam overlay), open **Add/Remove Required
-   Items** and add **Lua for Barotrauma** (Workshop id `2559634234`) as a required item. The game's
-   publish screen has no field for this.
+   Items** and add **LuaCsForBarotrauma** (Workshop id `2559634234`) as a required item, if it
+   isn't there already. That only makes Steam suggest the subscription. Inside the game, the
+   dependency in `filelist.xml` stays **optional** (`isoptional="true"`) on purpose: a hard
+   dependency would make the game refuse CrewSwap for a player without LuaCs, and the server never
+   sends LuaCs, so that player could be kept out of the server.
 2. Check the description renders properly and set visibility to Public when you're happy.
 3. After the first publish the game rewrites the local `LocalMods/CrewSwap/filelist.xml`, adding
    `steamworkshopid="<id>"` (and saving the version you entered). Copy that attribute back into
@@ -51,6 +56,13 @@ Files in this folder:
    instead of creating a new one. Replace the "Steam Workshop (link coming soon)" placeholders in
    `README.md` and `landing/index.html` (the disabled Steam Workshop button) with the real link, and
    add it to the book's `docs/guide/client-install.md` (step 2) and `docs/guide/faq.md`.
+
+## Updating for the game 1.15 port
+
+The first release built for game 1.15 replaces a 1.13.5 build on the same item. In the change
+note, say plainly that it needs game 1.15.33, the LuaCsForBarotrauma plugin and, on the server,
+`DisableLuaSandbox=true`, and that 1.13.5 servers should stay on 0.10.0. Paste the updated
+`description.bbcode` (its requirements section covers this).
 
 ## Updating an existing item
 

@@ -7,7 +7,7 @@ Paths are relative to `mod/CrewSwap/`.
 
 | File | Purpose |
 |---|---|
-| `filelist.xml` | The content package: `name="CrewSwap"`, `modversion`, `gameversion="1.13.5.0"`, `corepackage="false"`, and one `<Item>` entry for the sync file. `modversion` is stamped by `tools/package.sh`. |
+| `filelist.xml` | The content package: `name="CrewSwap"`, `modversion`, `gameversion="1.15.33.2"`, `corepackage="false"`, an optional `<Dependency>` on LuaCsForBarotrauma (Workshop 2559634234, `order="Below"` so CrewSwap sorts after it), and one `<Item>` entry for the sync file. `modversion` is stamped by `tools/package.sh`. |
 | `ModConfig.xml` | Two autoruns: `Lua/crewswap/server/main.lua` with `Target="Server"` and `Lua/crewswap/client/main.lua` with `Target="Client"`. Because a `ModConfig.xml` exists, LuaCs skips the legacy `Lua/Autorun` folder scan. Everything else is reached through `require`. |
 | `Content/crewswap_sync.xml` | An empty `<Items></Items>` file. Lua files do not count as multiplayer-synced content, so without at least one synced file the server would neither send the mod to clients nor require it. An item file is synced, and an empty `items` root creates no prefabs and logs no errors. |
 
@@ -22,8 +22,9 @@ Returns `{ BUILD, MODVERSION, EXPECT_GAME, EXPECT_LUACS }`.
 - `BUILD` is the exact build string. The client sends it in its hello and the server compares it
   for equality, so server and clients must run copies from the same package.
 - `MODVERSION` is written into the save's `<CrewSwap>` element.
-- `EXPECT_GAME` (`'1.13.5'`) and `EXPECT_LUACS` (a short LuaCs commit hash) are what the version
-  gate compares against. A game mismatch turns the mod off; a LuaCs mismatch only logs a warning.
+- `EXPECT_GAME` (`'1.15.33'`) and `EXPECT_LUACS` (`'1.0.121'`, the LuaCsForBarotrauma package
+  modversion) are what the version gate compares against. A game mismatch turns the mod off; a
+  LuaCs mismatch only logs a warning.
 
 In the repository, `BUILD` and `MODVERSION` hold the current release values (`'0.9.0-beta'` /
 `'0.9.0'`). `tools/package.sh <version> [suffix]` re-stamps both, plus `modversion` in
@@ -36,12 +37,16 @@ No game globals, no side effects beyond their own tables. Each has a matching `t
 ### `core/version.lua`
 
 - `compare(found, expect)` → `ok, reason, warning`. The game matches when it equals `EXPECT_GAME`
-  or starts with `EXPECT_GAME .. '.'` (so `1.13.5.2` matches but `1.13.50` does not); a game
-  mismatch returns `false, 'game <found>'`, and takes precedence (no warning). LuaCs is compared on
-  the first 7 characters of the commit hash: a different, short, empty or unreadable commit returns
+  or starts with `EXPECT_GAME .. '.'` (so `1.15.33.2` matches but `1.15.330` does not); a game
+  mismatch returns `false, 'game <found>'`, and takes precedence (no warning). The LuaCs package
+  version is compared exactly: a different, empty or unreadable version returns
   `true, nil, warning`, where `warning` is the line
-  `[CrewSwap] WARNING: built for LuaCs <EXPECT_LUACS>, running on <found or 'unknown'>; continuing (patch audit and self-tests still guard)`.
+  `[CrewSwap] WARNING: built for LuaCs <EXPECT_LUACS>, running on <found or 'unknown'>; continuing (patch audit and boot probes still guard)`.
   A full match returns `true, nil, nil`.
+- `SANDBOX_OFF` / `SANDBOX_CHAT` and `DLC_OFF` / `DLC_CHAT`: the console and chat lines for a
+  sandboxed server and an enabled DLC.
+- `isDlcPackage(pkg, dlcDir)`: a package is a DLC when it checks Steam app ownership or lives
+  under the game's DLC folder.
 
 ### `core/rules.lua`
 
@@ -189,10 +194,11 @@ same methods.
 - `CS.fail(reason)`: switch the mod off for the rest of the session (sets `lockdown`, records
   `failReason`, prints `[CrewSwap] FAIL: <reason>`, announces `FAIL_NOTICE` now and every round
   start).
-- The version gate (`checkVersions`, see [Safety](safety.md)). On a game-version mismatch (or
-  sandboxed server Lua) it registers a single `roundStart` chat notice and returns before any
-  module loads. A different or unreadable LuaCs commit prints a `[CrewSwap] WARNING: built for
-  LuaCs ...` line and boot continues.
+- The start-up gate (`checkStart`, see [Safety](safety.md#1-start-up-gate)): sandboxed server Lua,
+  then the game version, then the LuaCs package version, then DLC packages. On a sandboxed server,
+  a game-version mismatch or an enabled DLC it prints an `OFF:` line, registers a single
+  `roundStart` chat notice and returns before any module loads. A different or unreadable LuaCs
+  version prints a `[CrewSwap] WARNING: built for LuaCs ...` line and boot continues.
 - `CS.recomputeActive(campaign)`: computes `CS.campaignOk` and `CS.active`, and sends the Ironman
   notice once per round.
 - Loads the server modules (a missing module is skipped; any other load error is a `CS.fail`),
@@ -225,7 +231,12 @@ The game adapter everything else uses.
 
 `P.patch(id, class, method, types, fn, when)` wraps every server `Hook.Patch` in `pcall`. A patch
 that does not resolve means the game is not what the build was made for, so it calls `CS.fail`.
-`P.errors[id]` and `P.summary()` feed the selftest and the `patches installed` line.
+`types` is required: `nil` is refused (`CS.fail`) unless the id is in `P.UNTYPED_OK`, the methods
+with an interface parameter the plugin can't name. `{}` means no parameters. `P.SIG` holds the
+signatures several modules share (`kill`, `gameSessionSave`). `P.patchFirst(id, class, method,
+alternatives, fn, when)` tries several type lists in turn and fails closed only if none resolves.
+`P.errors[id]`, `P.targets[id]` and `P.summary()` feed the selftest and the `patches installed`
+line.
 
 ### `server/selftest.lua`
 
@@ -262,7 +273,7 @@ Stable ids and campaign state. See [Persistence](persistence.md).
 - `SW.sendState(client)`, `SW.broadcastState()`: per-client `crewswap.state`.
 - `CS.isVoluntarySpectator(c)`: a lobby spectator, as opposed to one a permadeath kill set.
 - The `crewswap.hello` and `crewswap.request` receivers, the hello watchdog, and the
-  "no client-side LuaCs" notice. See [Networking](networking.md).
+  "no LuaCs" notice. See [Networking](networking.md).
 
 ### `server/offline.lua` (`OB`)
 
@@ -304,7 +315,7 @@ The round-end restore, kept dead crew and per-character wallets.
 - Patches on `GameSession.EndRound`, `MultiPlayerCampaign.SavePlayers` (prefix and postfix),
   `MultiPlayerCampaign.End`, `GameSession.GetSessionCrewCharacters`,
   `CrewManager.RemoveCharacterInfo`, `CampaignMode.End` (prefix and postfix), `GameServer.EndGame`,
-  `SaveUtil.SaveGame` and `CrewManager.InitRound`.
+  `GameSession.Save` (the wallet commit) and `CrewManager.InitRound`.
 - `CS.onSavePlayersPre` / `CS.onSavePlayersPost`: hook lists other modules append to; any error in
   them blocks the save. Because `roundend` loads before `safety`, its post-save hook (putting kept
   crew back) runs before the post-save integrity check.
@@ -336,8 +347,13 @@ The integrity safety net. See [Safety](safety.md).
 
 - `CS.runCheck(label)`, `CS.noteLegit(kind, infoId)`, `S.stores(campaign)`, `S.holdsLobby()`.
 - Raises `SaveUtil.MaxBackupCount` to 20.
+- `CS.poisonSave(p)`: the shared save block used by both `GameSession.Save` prefixes (the path
+  gets a `.crewswap-blocked.exe` suffix the game's `SaveSafe` refuses).
+- `S.probeNilArg()`: the boot probe that a nil argument from a prefix reaches the game as null;
+  a failure is a `CS.fail`.
 - Patches on `Character.KillProjSpecific`, `CrewManager.FireCharacter`,
-  `MultiPlayerCampaign.DiscardClientCharacterData`, `SaveUtil.SaveGame`, `GameServer.EndGame`,
+  `MultiPlayerCampaign.DiscardClientCharacterData`, `GameSession.Save`, `MultiPlayerCampaign.Save`,
+  `PriceInfo.HasSoldDefined` (the probe), `GameServer.EndGame`,
   `MultiPlayerCampaign.LoadCampaign` (prefix and postfix) and `GameServer.TryStartGame`.
 
 ### `server/admin.lua` (`A`)

@@ -7,21 +7,43 @@ This page covers a **dedicated server**, which is what CrewSwap is built and tes
 Before you start, **back up your server's multiplayer saves** (the `Multiplayer` folder in the
 server's Barotrauma data folder). CrewSwap is beta software.
 
-## 1. Install LuaCs on the server
+## 1. Install LuaCsForBarotrauma and turn off the server sandbox
 
-CrewSwap needs the server-side part of
-[Lua for Barotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
-(LuaCs). Follow the dedicated-server instructions on the LuaCs Workshop page or in the
-[LuaCs GitHub repository](https://github.com/evilfactory/LuaCsForBarotrauma). Many hosting
-panels also have a LuaCs option for Barotrauma servers.
+CrewSwap needs [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
+(Workshop item 2559634234), version 1.0.121 for this CrewSwap build. Since game 1.15 it is a
+normal content package (a native plugin), not a replacement game executable.
 
-Check two things:
+1. **Install the mod on the server.** Put the LuaCsForBarotrauma package in the server's
+   `LocalMods` folder (for example, download Workshop item 2559634234 with SteamCMD
+   for Barotrauma's app id 602960 and copy the folder in), or use your hosting panel's
+   Workshop-mod option. Don't use an old "install LuaCs" panel option or patch zip that replaces
+   the game executable: that is the archived pre-1.15 LuaCs and it breaks a 1.15 server.
+2. **Turn the Lua sandbox off on the server.** With the server stopped, create
+   `Data/Mods/LuaCsForBarotrauma/SettingsData.xml` inside the server's **working folder** (the
+   folder the server is started from, normally the one with the server executable):
 
-- **Ideally, use the LuaCs build CrewSwap was tested against** (see [Requirements](requirements.md)).
-  A different build only logs a warning at start-up, and CrewSwap keeps running as long as every
-  patch installs. Step 4 below shows how to check this from the console.
-- **Leave LuaCs's C# run policy at its default.** CrewSwap's server half needs unsandboxed
-  server Lua. If C# is disabled for the server, CrewSwap stays off.
+   ```xml
+   <?xml version="1.0" encoding="utf-8"?>
+   <Configuration>
+     <LuaCsForBarotrauma>
+       <DisableLuaSandbox Value="true" />
+     </LuaCsForBarotrauma>
+   </Configuration>
+   ```
+
+   - Don't edit `LocalMods/LuaCsForBarotrauma/Config/SettingsShared.xml` instead. Those are the
+     package's defaults, and every LuaCs update overwrites them.
+   - The setting can't be changed from the server console (LuaCs protects it) and only takes
+     effect after a restart.
+   - CrewSwap ships no C#, so `CsRunPolicy` doesn't matter to it. Adding
+     `<CsRunPolicy Value="Disabled" />` next to `DisableLuaSandbox` in the same file is optional
+     hardening.
+   - With the sandbox off, **every** server-side Lua mod runs unrestricted. Only run Lua mods you
+     trust on this server. See [Requirements](requirements.md#the-server-needs-the-lua-sandbox-off).
+3. **Keep the default save folder** (`savepath` empty in the server's `config_player.xml`). LuaCs
+   only lets Lua write under the default save folder.
+
+Only the server needs this. Players use LuaCsForBarotrauma with its default settings.
 
 ## 2. Put CrewSwap in `LocalMods`
 
@@ -53,18 +75,22 @@ A few rules:
 
 A dedicated server reads its enabled content packages from **`config_player.xml`** in the
 server's working folder, not from `serversettings.xml`. **Stop the server first**, then add
-CrewSwap under `<regularpackages>`:
+LuaCsForBarotrauma and then CrewSwap under `<regularpackages>`, in that order:
 
 ```xml
 <contentpackages>
   <corepackage path="Content/ContentPackages/Vanilla.xml" />
   <regularpackages>
-    <!-- LuaCs, if your install lists it here (LuaCs adds itself when it is missing) -->
+    <package path="LocalMods/LuaCsForBarotrauma/filelist.xml" />
     <package path="LocalMods/CrewSwap/filelist.xml" />
     <!-- your other mods -->
   </regularpackages>
 </contentpackages>
 ```
+
+CrewSwap's `filelist.xml` declares LuaCsForBarotrauma as an optional dependency that CrewSwap
+sorts below, so the game's automatic mod ordering keeps LuaCs first. It is optional on purpose:
+players without LuaCs must still be able to join.
 
 Keep the server setting that allows mod downloads switched on (it is on by default), so
 players receive CrewSwap when they join.
@@ -77,21 +103,25 @@ and check after the next restart that the line is still there.
 Start the server and look for these lines in the server console or log:
 
 ```text
+LuaCs running state entered. Running under commit <game build>, CSharp is <enabled|disabled>, Lua sandbox is disabled
 [CrewSwap] server loaded build <build>
-[CrewSwap] running on game 1.13.5.<n>, LuaCs <revision>
+[CrewSwap] running on game 1.15.33.<n> (rev <game build>), LuaCs 1.0.121
 [CrewSwap] save folder: <path>
 [CrewSwap] admin: config: pool=shared protect=on (defaults)
-[CrewSwap] modules loaded: game, patch, selftest, spawn, identity, switch, presence, roundend, death, crewdown, safety, admin
+[CrewSwap] modules loaded: game, patch, selftest, spawn, identity, switch, offline, presence, roundend, death, crewdown, safety, admin
 [CrewSwap] patches installed: N/N
 [CrewSwap] active: false
 ```
 
-- `LuaCs <revision>` is the LuaCs commit as LuaCs reports it, which may be a full hash; with the
-  tested build it starts with `c6e8829`.
+- The first line is LuaCs's own. It must say `Lua sandbox is disabled`; if it says `enabled`,
+  CrewSwap prints the sandbox `OFF` line from the table below instead of the rest.
+- `LuaCs 1.0.121` is the LuaCsForBarotrauma package version. `rev` is the game's own build
+  revision, printed for bug reports only.
 - `patches installed: N/N`, with both numbers the same, means every patch went in.
-- If the LuaCs build isn't the tested one, a `[CrewSwap] WARNING: built for LuaCs ...` line
+- If the LuaCs version isn't the tested one, a `[CrewSwap] WARNING: built for LuaCs ...` line
   follows the `running on game` line. CrewSwap keeps running; see the warning signs below.
-  If LuaCs's build can't be read, the revision is blank and the warning says `running on unknown`.
+  If the LuaCsForBarotrauma package can't be found, the line says `LuaCs unknown` and the
+  warning says `running on unknown`.
 - `active: false` is normal at this point, because no campaign is loaded yet.
 - Note the **save folder** path. CrewSwap's config file and in-game self-test switch live in
   a `CrewSwap` folder inside it.
@@ -106,17 +136,19 @@ Then load or start a multiplayer campaign and start a round. You should see:
 
 | Console line | Meaning |
 |---|---|
+| `[CrewSwap] OFF: the server's Lua sandbox is on. ...` | `DisableLuaSandbox` isn't `true` on the server. Do step 1 and restart. See [Troubleshooting](troubleshooting.md#the-servers-lua-sandbox-is-on). |
 | `[CrewSwap] OFF: version mismatch (...)` and no `patches installed` line | Wrong game version (or the version couldn't be read): CrewSwap is off. See [Troubleshooting](troubleshooting.md#crewswap-is-off-for-this-game-version). |
-| `[CrewSwap] OFF: version mismatch (server Lua is sandboxed)` | C# is disabled for the server in LuaCs. |
-| `[CrewSwap] WARNING: built for LuaCs <expected>, running on <found>; ...` | A different LuaCs build than the one tested. CrewSwap keeps running; check that `patches installed` shows both numbers the same. See [Troubleshooting](troubleshooting.md#different-luacs-build). |
+| `[CrewSwap] OFF: a DLC content package is enabled (...)` | The Home & Harbor DLC is enabled on the server. CrewSwap doesn't support it yet. |
+| `[CrewSwap] WARNING: built for LuaCs <expected>, running on <found>; ...` | A different LuaCs version than the one tested. CrewSwap keeps running; check that `patches installed` shows both numbers the same and that no `FAIL` line follows. See [Troubleshooting](troubleshooting.md#different-luacs-version). |
 | `[CrewSwap] FAIL: <reason>` | CrewSwap switched itself off. See [Troubleshooting](troubleshooting.md#crewswap-switched-itself-off-fail). |
-| No `[CrewSwap]` lines at all | The mod isn't enabled, or LuaCs isn't running on the server. |
+| `[Lua] '<class>.<method>' has multiple overloads, assuming ...` naming a CrewSwap target | LuaCs had to guess which method to patch. Report it: CrewSwap names the parameter types of every patch it can, so this means the game changed. |
+| No `[CrewSwap]` lines at all | The mod isn't enabled, or LuaCsForBarotrauma isn't enabled or running on the server. |
 
 ## 5. Tell your players
 
-Every player who wants to switch needs **client-side LuaCs**. Point them to
-[Client install](client-install.md). Players without it can still join and play, but they
-can't switch.
+Every player who wants to switch needs the **LuaCsForBarotrauma** Workshop mod enabled, with
+its default settings. Point them to [Client install](client-install.md). Players without it can
+still join and play, but they can't switch.
 
 ## Updating CrewSwap
 
@@ -139,9 +171,12 @@ dead bots are deleted, and bots' money isn't kept. See the [FAQ](faq.md).
 
 ## Hosting from the game client
 
-CrewSwap is built and tested for **dedicated servers**. The server half needs LuaCs running
-server-side with unsandboxed Lua. Whether that works on a server started with the in-game
-"Host server" button depends on how LuaCs is installed on the host's machine, and it hasn't
-been tested. If you try it, enable CrewSwap in the host's mod list as you would any other mod,
-and check the host's console for the lines in step 4. If you see
-`[CrewSwap] round start, active: true`, it is running.
+CrewSwap is built and tested for **dedicated servers**. The server half needs LuaCsForBarotrauma
+with `DisableLuaSandbox=true`. A server started with the in-game "Host server" button runs from
+the host's game folder, so it reads the same `Data/Mods/LuaCsForBarotrauma/SettingsData.xml` as
+the host's own game: turning the sandbox off for that server turns it off for the host's game
+too, which then runs every Lua mod it loads, including ones from servers the host joins,
+unrestricted. This setup hasn't been tested, and we recommend a dedicated server instead. If you
+try it anyway, enable LuaCsForBarotrauma and CrewSwap in the host's mod list, and check the
+host's console for the lines in step 4. If you see `[CrewSwap] round start, active: true`, it is
+running.

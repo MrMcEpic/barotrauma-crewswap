@@ -6,10 +6,10 @@ before the list:
 - **Nobody else sees the commands.** CrewSwap swallows every `!crewswap` command (the word
   `!crewswap` on its own or followed by a space), from anyone, so it never appears in public chat.
   A message like `!crewswapper` isn't a command and shows as normal. The one exception: when
-  CrewSwap is off because of a version mismatch (a different game version, sandboxed
-  server Lua, or an unreadable game version), its chat commands are not loaded, so
-  `!crewswap` messages show in chat and get no reply. Check the server console for
-  `OFF: version mismatch` (see [Troubleshooting](troubleshooting.md)).
+  CrewSwap is off at start-up (a different game version, an unreadable game version, the
+  server's Lua sandbox on, or a DLC enabled), its chat commands are not loaded, so
+  `!crewswap` messages show in chat and get no reply. Check the server console for the
+  `[CrewSwap] OFF: ...` line (see [Troubleshooting](troubleshooting.md)).
 - **Replies are private.** Only the sender sees them. The exceptions are a settings change,
   which is announced to everyone, and a failed `!crewswap check`, whose problem count is
   announced to everyone.

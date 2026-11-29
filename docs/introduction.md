@@ -48,7 +48,7 @@ back into the shape vanilla expects.
   instead).
 - **Safety first.** CrewSwap checks the crew before every save and refuses to write a save that
   would lose or duplicate a character. It keeps 20 rolling backups per campaign, and it switches
-  itself off if the game version is not one it was built for (a different LuaCs build gets a
+  itself off if the game version is not one it was built for (a different LuaCs version gets a
   warning, and every patch must still install cleanly or CrewSwap switches itself off).
 - **Admin chat commands.** `!crewswap status`, `pool`, `protect`, `offlinebots`, `owner` and `check`, typed in
   game chat. See [Admin commands](guide/admin.md).
@@ -57,10 +57,11 @@ back into the shape vanilla expects.
   campaign plays just like vanilla.
 
 CrewSwap is written in pure Lua on top of
-[Lua for Barotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
-(LuaCs) and ships no C# code, so players never see a "run C# code" prompt because of it. The
-client half runs sandboxed. The server half needs LuaCs's server Lua left unsandboxed (the
-default C# run policy).
+[LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
+(LuaCs, a native plugin mod since game 1.15) and ships no C# code, so players never see a
+"run C# code" prompt because of it. It targets Barotrauma **1.15.33**. The client half runs in
+LuaCs's default sandbox. The server half needs the server's Lua sandbox turned off
+(`DisableLuaSandbox=true`, a server-only setting; see [Requirements](guide/requirements.md)).
 
 ## Where to start
 

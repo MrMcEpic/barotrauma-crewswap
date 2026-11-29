@@ -1,9 +1,11 @@
 # Differences from vanilla
 
 Everything on this page applies **only while CrewSwap is active**: a multiplayer campaign
-round, Ironman off, and a matching game version. (A different LuaCs build only logs a warning;
-see [Troubleshooting](troubleshooting.md#different-luacs-build).) When CrewSwap is inactive (no
-campaign, Ironman, or a version mismatch), the game plays as vanilla. The exceptions:
+round, Ironman off, a matching game version, the server's Lua sandbox off and no DLC enabled.
+(A different LuaCs version only logs a warning; see
+[Troubleshooting](troubleshooting.md#different-luacs-version).) When CrewSwap is inactive (no
+campaign, Ironman, a version mismatch, a sandboxed server or an enabled DLC), the game plays as
+vanilla. The exceptions:
 
 - the 20-backup count (see [Saving and backups](#saving-and-backups)), which applies whenever
   CrewSwap is loaded on a matching game version, even when it is inactive;
@@ -62,9 +64,8 @@ differences below only show up once players start moving between characters, or 
 - **Dead crew members come back (outside Permadeath).** Vanilla deletes every dead bot at round
   end, for good. CrewSwap keeps them and brings them back as bots at the start of the next
   round, with health reset and orders cleared:
-  - after a saved round end they also take vanilla's usual death penalty to skills. After a
-    level transition their items are in the duffel bag left where they died. After a
-    save-and-quit they keep them.
+  - after a saved round end (a level transition or save-and-quit) they also take vanilla's
+    usual death penalty to skills, and their items are in the duffel bag left where they died.
   - after an unsaved round end there is no skill penalty.
   - Fired crew are still removed as in vanilla.
 - **The round doesn't end while someone could switch in.** Vanilla ends the round shortly after
@@ -98,9 +99,9 @@ differences below only show up once players start moving between characters, or 
   died while its owner was away.
 - **A round that ends without saving clears offline players' round flags**, so the next save
   doesn't treat their characters as having died or played that round.
-- **Mission pay goes to the character each player is playing** when the round ends.
-  - On **save-and-quit** it goes to the players' own characters instead, because they're
-    restored before the pay is handed out on that path.
+- **Mission pay goes to the character each player is playing** when the round ends, on a level
+  transition and on save-and-quit alike (since game 1.15, save-and-quit ends the round before
+  it saves, like a transition).
 - **The "Retain Experience" talent effect is off** (`RetainExperienceForNewCharacter`). Vanilla
   saves the XP of whatever body a player drives when it dies, and gives it to that player's next
   new character. With switching, that would hand a bot's XP to the player's own character. While

@@ -28,7 +28,7 @@ channel. Please don't post details in public issues, pull requests or comments u
 
 - A clear description of the problem and its impact (what can a malicious player or client do?)
 - The CrewSwap build line from the server console (`[CrewSwap] server loaded build ...`), the Barotrauma
-  version and the Lua for Barotrauma version
+  version and the LuaCsForBarotrauma version
 - Steps to reproduce, or a proof of concept
 - A suggested fix, if you have one
 
@@ -47,12 +47,15 @@ In scope:
 
 - The mod under `mod/CrewSwap/`, in particular anything a client can send to the server to take
   control of a character it shouldn't, corrupt or delete campaign saves, move money, or crash the
-  server
+  server. CrewSwap's server half runs with the LuaCs sandbox off (`DisableLuaSandbox=true`), so
+  anything a client can make it do with that access is in scope too
 - The release packaging (`tools/package.sh`) and the GitHub Actions workflows
 
 Out of scope:
 
-- Vulnerabilities in Barotrauma itself or in Lua for Barotrauma (report those upstream)
+- Vulnerabilities in Barotrauma itself or in LuaCsForBarotrauma (report those upstream)
+- What *other* server-side Lua mods can do once the server's sandbox is off; that is the
+  documented trade-off of the setting
 - Problems that require server admin rights, since admins already control the server
 - Modified forks or builds not produced from this repository
 

@@ -5,8 +5,11 @@ from Lua) and `Hook.Add` (LuaCs events). This page lists every patch, why it exi
 behaviours that shaped how they are written.
 
 Every server patch is installed through `P.patch(id, class, method, types, fn, when)` in
-`server/patch.lua`; the id is the first column below. "Before" is a prefix, "After" a postfix.
-All 37 server patches are installed at load. Patches are never removed, so every callback is gated on mod state: most on `CS.active`; the
+`server/patch.lua` (or `P.patchFirst`, which tries several spellings of one type list); the id is
+the first column below. "Before" is a prefix, "After" a postfix. Every patch names its parameter
+types (`{}` for a method with none); only the interface-parameter methods listed in
+`P.UNTYPED_OK` may leave them out (see [below](#interface-parameter-types-do-not-resolve)).
+All 39 server patches are installed at load. Patches are never removed, so every callback is gated on mod state: most on `CS.active`; the
 identity layer on `CS.campaignOk` (and the XML constructor / `MultiPlayerCampaign.Load` postfixes
 not at all, because they run before activity is known); the round-end restore on
 `CS.active or CS.lockdown`, so a lockdown save still gets the vanilla shape; and the
@@ -56,7 +59,7 @@ deliberately ungated, so state never sticks after a lockdown.
 | `crewswap.restore.post` | same | After | Put kept crew back, revive them, post-save integrity check. |
 | `crewswap.endgame` | `Barotrauma.Networking.GameServer.EndGame` | After | On an unsaved end, revive kept crew without a penalty and drop staged wallets. |
 | `crewswap.offline.endgame` | same | After | On an unsaved end (`wasSaved == false`), clear `HasSpawned` and a non-permanent `CauseOfDeath` on every absent owner's CCD, so the next `SavePlayers` does not penalize a character that never played; forget `CS.absent`. |
-| `crewswap.wallets.save` | `Barotrauma.SaveUtil.SaveGame(CampaignDataPath, Boolean)` | Before | Commit staged wallets into records for a save that is really written. |
+| `crewswap.wallets.save` | `Barotrauma.GameSession.Save(String, Boolean)` | Before | Commit staged wallets into records for a save that is really written; on a failed commit, block the save the same way the safety gate does. |
 | `crewswap.wallets.init` | `Barotrauma.CrewManager.InitRound` | After | Restore bot wallets at round start. |
 
 ### Death
@@ -78,7 +81,9 @@ deliberately ungated, so state never sticks after a lockdown.
 | `crewswap.safety.kill` | `Barotrauma.Character.KillProjSpecific` | After | Note a Permadeath crew death as a legitimate removal. |
 | `crewswap.safety.fire` | `Barotrauma.CrewManager.FireCharacter(CharacterInfo)` | Before | Note a firing as legitimate. |
 | `crewswap.safety.discard` | `Barotrauma.MultiPlayerCampaign.DiscardClientCharacterData` | Before | Note vanilla's CCD discard ("create new character", takeovers) as legitimate. |
-| `crewswap.safety.save` | `Barotrauma.SaveUtil.SaveGame(CampaignDataPath, Boolean)` | Before | Prevent the disk write when a check failed. |
+| `crewswap.safety.save` | `Barotrauma.GameSession.Save(String, Boolean)` | Before | When a check failed, give the save path a `.crewswap-blocked.exe` suffix so the game's `SaveSafe` refuses it (see [Safety](safety.md#what-a-failure-does)). Never `PreventExecution`. |
+| `crewswap.safety.campaignsave` | `Barotrauma.MultiPlayerCampaign.Save(XElement, Boolean)` | Before | On a blocked save, set `element` to nil so the method throws before it writes `<save>_CharacterData.xml`; if that write is refused, skip the method. |
+| `crewswap.safety.nilprobe` | `Barotrauma.PriceInfo.HasSoldDefined(XElement)` | Before | Boot probe only: proves that a nil argument written by a prefix reaches the game as null. Inert outside the probe (only the client's debug console calls this method). |
 | `crewswap.safety.revert` | `Barotrauma.Networking.GameServer.EndGame` | After | After a blocked write: lock down, reload the last good save. |
 | `crewswap.safety.load.pre` | `Barotrauma.MultiPlayerCampaign.LoadCampaign(CampaignDataPath, Client)` | Before | Lift an integrity lock for the duration of a load so save-on-load writes the ids. |
 | `crewswap.safety.load` | same | After | Put the lock back; take a new baseline; lock on duplicate ids in the loaded save. |
@@ -122,9 +127,14 @@ classes with `CreateStatic` (`Timing`, `CoroutineManager`, `ConversationAction`,
 Server Lua must register some types before use, and a few private members are opened:
 
 - `LuaUserData.RegisterType` for `System.Version`, `AssemblyInfo`, `System.Guid`,
-  `Barotrauma.MultiPlayerCampaign`, `Barotrauma.SaveUtil`, `Barotrauma.IO.Directory`,
+  `Barotrauma.MultiPlayerCampaign`, `Barotrauma.SaveUtil`, `Barotrauma.ContentPackage`,
   ``System.Collections.Immutable.ImmutableHashSet`1`` (the open generic; closed types inherit it)
-  and `Barotrauma.Networking.GameServer+TryStartGameResult`.
+  and `Barotrauma.Networking.GameServer+TryStartGameResult`. Several of these are refused by the
+  LuaCs sandbox, which is why the server needs `DisableLuaSandbox=true`
+  ([Safety](safety.md#1-start-up-gate)).
+- The config folder is created with LuaCs's own `File.CreateDirectory`, not a game IO type. LuaCs
+  only lets Lua write files under the game's default save folder; the selftest `savefolder` checks
+  that `Game.SaveFolder` is inside it.
 - `MakeFieldAccessible(MultiPlayerCampaign, 'characterData')`: the list of CCDs.
 - `MakePropertyAccessible(MultiPlayerCampaign, 'GameOver')`: it has a private setter.
 - Selftests also register `Barotrauma.CrewManager`, `Barotrauma.CampaignMode`,
@@ -203,17 +213,60 @@ enumerables. Always go through `G.list(x)`, which handles all three, and never m
 expecting the game to see it. Immutable collections return a new instance from `Add`, so the
 crew-set postfix assigns `p.ReturnValue = result:Add(ch)`.
 
+### Untyped patches pick the widest overload
+
+The LuaCs plugin resolves a patch with no parameter types by taking the overload with the most
+parameters, logging only `[Lua] '<class>.<method>' has multiple overloads, assuming ...`. (Older
+LuaCs threw on an ambiguous name, so an untyped patch failed closed; it no longer does.) A game
+update that adds an overload would therefore silently move an untyped patch. CrewSwap names the
+types of every patch, and `P.patch` refuses an untyped one unless its id is in `P.UNTYPED_OK`.
+A unit test scans the source for `P.patch(` calls and checks this list.
+
+Type lists use CLR names: nested types use `+` (`Barotrauma.CampaignMode+TransitionType`), generics
+the backtick form (``System.Nullable`1[Barotrauma.TraitorManager+TraitorResults]``), and by-ref
+parameters a `ref ` or `out ` prefix. An empty table `{}` names a method with no parameters (the
+selftest `patch-zeroarg` checks it reached the plugin as an empty array). For the `CharacterInfo`
+XML constructor, whose second parameter is a `(Identifier, Identifier)` tuple, `P.patchFirst`
+tries the assembly-qualified and the short spelling in turn. It must stay typed: untyped, LuaCs
+would pick the 7-parameter creation constructor instead.
+
 ### Interface parameter types do not resolve
 
-A parameter-type string naming an interface (for example `Barotrauma.Networking.IReadMessage`) never
-matches. Where the method name is unique, omit the type list entirely (as for
-`ReadTakeOverBotMessage`). Overloads need the full list with CLR names: nested types use `+`
-(`Barotrauma.CampaignMode+TransitionType`), and by-ref parameters a `ref ` or `out ` prefix.
+A parameter-type string naming an interface (for example `Barotrauma.Networking.IReadMessage` or
+``System.Collections.Generic.IEnumerable`1``) never matches, because the plugin's type lookup
+skips interfaces. The methods that take one (`GameServer.EndGame` and
+`GameServer.ReadTakeOverBotMessage`) stay untyped and are listed in `P.UNTYPED_OK`. The selftest
+`patch-overloads` checks by reflection that each still has exactly one method of that name, so the
+widest-overload guess can't pick a different one.
 
-### `Hook.RemovePatch` is broken
+### Some classes can't be patched at all
 
-In the targeted LuaCs build, `Hook.RemovePatch` passes the class name as the identifier, so it only
-removes a patch whose identifier happens to equal its class name. CrewSwap never unpatches; it gates
+LuaCs refuses patches on its own modding environment and on a few game namespaces, in every
+sandbox mode: `Barotrauma.SaveUtil`, `Barotrauma.IO`, `Barotrauma.ToolBox`,
+`Barotrauma.ContentPackageManager` and `Barotrauma.Steam.` among them (the patch throws
+`Hooks into the modding environment are prohibited.`). That is why the save gate sits on
+`GameSession.Save` and `MultiPlayerCampaign.Save` rather than on `SaveUtil.SaveGame`.
+
+### Parameter changes are written back only when every prefix succeeds
+
+Changed parameters (`p['name'] = value`) are copied back into the call after the prefixes run.
+The plugin runs all Lua prefixes of a method in one try/catch, so an error in any of them
+(CrewSwap's or another mod's) also drops the write-back of earlier ones. CrewSwap's save-gate
+prefixes wrap their bodies in `pcall` for this reason, and the gate has a second, independent
+layer (see [Safety](safety.md#what-a-failure-does)). An error thrown from a prefix never aborts
+the original method: the plugin catches and logs it.
+
+### Optional parameters
+
+Methods that gained optional parameters in 1.15 (for example `CrewManager.AddCharacter(Character,
+bool, bool)`) are called with every argument spelled out where it matters; the client falls back
+to the one-argument call if the binder refuses, so a rebuilt crew-list row is never lost.
+
+### `Hook.RemovePatch` was broken
+
+
+In the pre-1.15 LuaCs, `Hook.RemovePatch` passed the class name as the identifier, so it only
+removed a patch whose identifier happened to equal its class name. CrewSwap never unpatches; it gates
 every callback on mod state instead (see the top of this page). (A Lua reload or server stop clears all Lua patches anyway.)
 
 ### Inlined methods can bypass a patch
@@ -237,5 +290,9 @@ a salary setting rather than an error.
   observable effects instead.
 - **Time** is `LuaUserData.CreateStatic('Barotrauma.Timing').TotalTime`.
 - **`require` is shared by every mod**, hence the `crewswap.` prefix on every module.
-- **Sandboxed client Lua** can still `Hook.Patch` any game type, but can only register
-  `Barotrauma.*` and a few system types; `AssemblyInfo`, for example, is out of reach.
+- **Sandboxed Lua** (every client, and a server without `DisableLuaSandbox=true`) can still
+  `Hook.Patch` game types, but can only register an allow-listed set of types: `AssemblyInfo`,
+  `System.Version`, `System.Guid`, `Barotrauma.SaveUtil` and `Barotrauma.IO.*`, for example, are
+  out of reach. CrewSwap's client half uses nothing outside it.
+- **The plugin's `roundEnd` event can fire twice** (on `EndRound` and on `LoadPreviousSave`); the
+  client's handler is idempotent.

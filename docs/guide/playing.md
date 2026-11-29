@@ -1,6 +1,6 @@
 # Playing
 
-This page is for players. It assumes client-side LuaCs is installed
+This page is for players. It assumes the LuaCsForBarotrauma mod is enabled
 ([Client install](client-install.md)) and the server runs CrewSwap in a multiplayer campaign.
 
 ## A few words first
@@ -207,8 +207,8 @@ for the whole round. The server admin can turn this off with `!crewswap offlineb
 ## Round end, money and XP
 
 - **Mission pay and round-end rewards** go to the character you're playing when the round
-  ends. Crew nobody was playing get what vanilla bots get.
-  - Exception: on **save-and-quit**, pay goes to the players' own characters.
+  ends, whether the round ends with a level transition or a save-and-quit. Crew nobody was
+  playing get what vanilla bots get.
 - Just before the game saves, CrewSwap puts every player back in their own character, and the
   bots stay bots. This is what keeps the save clean.
 - **Money belongs to the character.** Each crew member has their own wallet and salary

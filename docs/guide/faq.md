@@ -2,10 +2,30 @@
 
 ### Does every player need LuaCs?
 
-Every player who wants to **switch** needs client-side LuaCs. Players without it can still join
-and play their own character as normal. They just can't switch, and they get one chat message
-telling them how to turn it on. The server needs server-side LuaCs. See
-[Requirements](requirements.md).
+Every player who wants to **switch** needs the LuaCsForBarotrauma Workshop mod enabled, with
+its default settings. Players without it can still join and play their own character as normal.
+They just can't switch, and they get one chat message naming the mod to enable. The server needs
+LuaCsForBarotrauma too, with its Lua sandbox turned off. See [Requirements](requirements.md).
+
+### Why does the server need the Lua sandbox off?
+
+CrewSwap's safety net raises the game's rolling save backups to 20 and relies on game types the
+LuaCs sandbox hides (the sandbox refuses `SaveUtil`, where the backup count lives). Rather than
+run without those guarantees, CrewSwap stays off on a sandboxed server and says so. Only the
+server needs `DisableLuaSandbox=true`; players keep the default. The trade-off is that every Lua
+mod on that server runs unrestricted, so only run server Lua mods you trust there. See
+[Requirements](requirements.md#the-server-needs-the-lua-sandbox-off).
+
+### Does CrewSwap work on Barotrauma 1.13.5 or with the old LuaCs?
+
+Not this version. It is built for game 1.15.33 with the LuaCsForBarotrauma plugin. CrewSwap
+0.10.0-beta was the last release for game 1.13.5 with the old executable-replacing LuaCs; on 1.15
+it switches itself off with a version mismatch.
+
+### Does it work with the Home & Harbor DLC?
+
+Not yet. While a DLC content package is enabled on the server, CrewSwap stays off and says so in
+chat. The DLC can turn crew members into outpost dwellers, which CrewSwap doesn't handle yet.
 
 ### Do I have to subscribe to CrewSwap on the Workshop?
 
@@ -14,6 +34,8 @@ No. The server sends CrewSwap to you when you join. Subscribing on the [Steam Wo
 ### Will it ask me to enable C#?
 
 Not because of CrewSwap. It's pure Lua and ships no C# code; its client half runs sandboxed.
+The game may ask once, the first time you enable LuaCsForBarotrauma, whether to allow that code
+mod; that prompt is for LuaCs itself.
 
 ### Can I add CrewSwap to a campaign that's already running?
 
@@ -37,10 +59,11 @@ out. Saves made meanwhile are plain vanilla saves; when CrewSwap is back it rest
 from its recovery file next to the save, apart from any crew it can't match unambiguously. See
 [Troubleshooting](troubleshooting.md#crewswap-is-off-for-this-game-version).
 
-**LuaCs:** a different LuaCs build only gets a warning in the server console, and CrewSwap keeps
-running. If the update breaks something CrewSwap relies on, a patch fails to install or a
-start-up or runtime check fails, and CrewSwap [switches itself off](troubleshooting.md#crewswap-switched-itself-off-fail).
-See [Different LuaCs build](troubleshooting.md#different-luacs-build).
+**LuaCs:** a different LuaCsForBarotrauma version only gets a warning in the server console, and
+CrewSwap keeps running. If the update breaks something CrewSwap relies on, a patch fails to
+install or a start-up probe or runtime check fails, and CrewSwap
+[switches itself off](troubleshooting.md#crewswap-switched-itself-off-fail).
+See [Different LuaCs version](troubleshooting.md#different-luacs-version).
 
 ### Does it work with Ironman?
 
@@ -64,8 +87,8 @@ No. Switching gives no rename, and money stays in each character's own wallet.
 
 ### Who gets the mission pay?
 
-The character each player is playing when the round ends. On save-and-quit, the players' own
-characters get it instead. See [Playing](playing.md#round-end-money-and-xp).
+The character each player is playing when the round ends, on a level transition and on
+save-and-quit alike. See [Playing](playing.md#round-end-money-and-xp).
 
 ### My own character was idle all round. Does it fall behind?
 

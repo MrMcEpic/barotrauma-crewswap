@@ -58,16 +58,16 @@ body:
     attributes:
       label: Barotrauma version
       description: Shown in the main menu and at the top of the server log.
-      placeholder: "1.13.5.x"
+      placeholder: "1.15.33.2"
     validations:
       required: true
 
   - type: input
     id: luacs-version
     attributes:
-      label: Lua for Barotrauma (LuaCs) version
-      description: The LuaCs version or commit, on the server and on the affected client if different. (LuaCs prints its version in the console when it loads.)
-      placeholder: "commit c6e8829"
+      label: LuaCsForBarotrauma version
+      description: The LuaCsForBarotrauma mod version (Workshop 2559634234), on the server and on the affected client if different. CrewSwap prints it in its `running on game ..., LuaCs ...` console line. Also say whether the server has DisableLuaSandbox=true.
+      placeholder: "1.0.121, server DisableLuaSandbox=true"
     validations:
       required: true
 

@@ -13,18 +13,21 @@ On the server, `server/main.lua`:
 2. Creates the global `CS` table. After a server Lua reload it carries over what the clients'
    hellos said, because the clients' Lua keeps running and would never resend on its own.
 3. Defines `CS.fail` and a `roundStart` hook that repeats the failure notice while one is recorded.
-4. **Version gate.** Requires `CSActive == true` (unsandboxed server Lua), registers `System.Version`
-   and `AssemblyInfo`, reads `Barotrauma.GameMain.Version` and `AssemblyInfo.GitRevision`, prints
-   `[CrewSwap] running on game <v>, LuaCs <rev>`, and compares them with `core/version`. On a
-   game-version mismatch (or sandboxed server Lua, or an unreadable game version) it prints
-   `[CrewSwap] OFF: version mismatch (...)`, registers a once-per-round chat notice and **returns**:
-   no module is loaded and no patch is installed. A different (or unreadable) LuaCs commit only
-   prints `[CrewSwap] WARNING: built for LuaCs <expected>, running on <found>; continuing (patch
-   audit and self-tests still guard)` and boot carries on.
+4. **Start-up gate.** Requires `CSActive == true` (the LuaCsForBarotrauma plugin's sandbox off, from
+   its `DisableLuaSandbox` setting) and otherwise prints `[CrewSwap] OFF: the server's Lua sandbox
+   is on ...`. Then it lists the enabled content packages, reads `Barotrauma.GameMain.Version`, the
+   `ModVersion` of the `LuaCsForBarotrauma` package and (for the log only) the game's
+   `AssemblyInfo.GitRevision`, prints `[CrewSwap] running on game <v> (rev <rev>), LuaCs <version>`,
+   and compares them with `core/version`. Last, any enabled DLC package switches the mod off. On
+   any of these (a sandboxed server, a game-version mismatch or unreadable version, an enabled
+   DLC) it prints an `[CrewSwap] OFF: ...` line, registers a once-per-round chat notice and
+   **returns**: no module is loaded and no patch is installed. A different (or unreadable) LuaCs
+   version only prints `[CrewSwap] WARNING: built for LuaCs <expected>, running on <found>;
+   continuing (patch audit and boot probes still guard)` and boot carries on.
 5. Defines `CS.recomputeActive` and a `roundStart` hook that recomputes it.
 6. Loads the server modules in dependency order. Each module installs its patches and hooks at
    load time and registers its selftest checks.
-7. Prints `modules loaded: ...` and `patches installed: N/N` (37 on the current build), then
+7. Prints `modules loaded: ...` and `patches installed: N/N` (39 on the current build), then
    computes `CS.active`.
 8. If `<SaveFolder>/CrewSwap/selftest` exists, runs the in-game selftest one second later.
 
@@ -76,7 +79,7 @@ Then the `roundStart` hooks run:
 - **Placement** (`presence.lua`): with protect **on**, everyone stays in their home body. With
   protect **off**, each player is moved into the character they last played (the record with
   their account key in `last` and the latest `lastAt`), if it is Free for them.
-- `SW.broadcastState()` sends every client with client-side LuaCs its view of the crew.
+- `SW.broadcastState()` sends every client running CrewSwap's client half its view of the crew.
 
 ## Switch
 
@@ -221,13 +224,13 @@ respected, because a client that was already in free-cam counts as "up" in vanil
   then applies `placement.rejoinTarget`: the character they last played if protect is off and it is
   Free; otherwise `placement.homeReturnTarget`, their own living home body (a released home or an
   offline bot), **even when it is unconscious** (vanilla also gives an owner control of an
-  incapacitated body; it only refuses a dead one, `GameServer.cs:437-466`).
+  incapacitated body; it only refuses a dead one, `GameServer.cs:426-470` in game 1.15).
   - If another player drives that body, it is taken back from them: they are released, moved into
     their own home if it is Free for them, and told so (with a hint to pick a Free crew member when
     they are left with no character). Not while they are in a conversation or are an active
     traitor, which would break the dialogue or the mission; the owner waits instead.
   - The poll **retries** (for up to `JOIN_WINDOW = 180` s) while the owner still has a living home
-    and no body. Vanilla never respawns a player whose home is alive (`RespawnManager.cs:34-38`), so
+    and no body. Vanilla never respawns a player whose home is alive (`RespawnManager.cs:30-35`), so
     giving up would leave them spectating for the whole round.
   - **During a lockdown** (`CS.lockdown` without `CS.active`) the poll still runs, but only does a
     plain home return: a raw `SetClientCharacter` into the client's own undriven living home, with
@@ -239,11 +242,12 @@ respected, because a client that was already in free-cam counts as "up" in vanil
 
 On a level transition, `GameSession.EndRound` runs mission pay, round-end talents and
 `GameMode.End` (`MultiPlayerCampaign.End` sets `GameOver`, then calls `CampaignMode.End`). After it
-returns, the transition calls `MultiPlayerCampaign.SavePlayers` and then `SaveUtil.SaveGame`. On
-save-and-quit the order is reversed: `SavePlayers` and `SaveGame` run first, and `GameServer.EndGame`
-then runs `EndRound` / `End` (see [the save-and-quit path](#the-save-and-quit-path)). CrewSwap hooks
-each step; the table follows the level-transition order, which is the one the `crewswap.endround`
-and `crewswap.endguard` rows describe:
+returns, the transition calls `MultiPlayerCampaign.SavePlayers` and then `SaveUtil.SaveGame`, which
+calls `GameSession.Save`. Since game 1.15, save-and-quit (`GameServer.SaveAndQuitRound`) uses the
+same order: it pays out the save-and-quit mission state, ends the round, then runs `SavePlayers`,
+`SaveGame` and `GameServer.EndGame`. Only an older save-before-End order (now used only by the
+Home & Harbor DLC's ending, which CrewSwap doesn't run under) differs; see
+[the old save-before-End order](#the-old-save-before-end-order). CrewSwap hooks each step:
 
 | Step | Patch | What CrewSwap does |
 |---|---|---|
@@ -251,12 +255,12 @@ and `crewswap.endguard` rows describe:
 | Mission pay, talents | postfix `crewswap.crewset` on `GameSession.GetSessionCrewCharacters` | Add released home bodies (alive bots with a CCD) to the crew set wherever bots are included, so an idle home gets mission XP and round-end talents like any bot. Pay itself goes to whoever each player is driving. |
 | `CampaignMode.End` | prefix/postfix `crewswap.endguard` | Raise the keep-dead guard and **stage** a snapshot of every bot wallet. |
 | (inside `End`) | prefix `crewswap.keepdead` on `CrewManager.RemoveCharacterInfo` | While the guard is up, skip vanilla's removal of a dead non-home crew member and record it in `CS.keptDead`. |
-| `MultiPlayerCampaign.End` | postfix `crewswap.gameover` | Correct `GameOver` on save-and-quit (below). |
+| `MultiPlayerCampaign.End` | postfix `crewswap.gameover` | Correct `GameOver` when the save came before `End` (the old order, below); a no-op otherwise. |
 | `SavePlayers` | prefix `crewswap.restore` | **Restore** (below), then the pre-save hooks: offline characters' old corpses and wallet stash (`offline.lua`), keep-dead decisions for the bodies `SavePlayers` will drop, and the pre-save integrity check. |
 | `SavePlayers` | postfix `crewswap.restore.post` | Restore stashed offline wallets and clear `StartItemsGiven` where needed (`offline.lua`), put kept crew back in the roster, revive them, run the post-save integrity check. |
-| `MultiPlayerCampaign.Save` | prefix/postfix | Mint ids for new crew, write `<CrewSwap>`, write the mirror. |
+| `GameSession.Save` | prefixes | Commit staged wallets into records; block the write if a check failed (the path gets a suffix the game refuses). |
+| `MultiPlayerCampaign.Save` | prefix/postfix | Mint ids for new crew, write `<CrewSwap>`, write the mirror; on a blocked save, a gate prefix makes it throw before it writes anything. |
 | `CharacterInfo.Save` | postfix | Write `crewswap_*` attributes on each `<Character>`. |
-| `SaveUtil.SaveGame` | prefixes | Commit staged wallets into records; block the write if a check failed. |
 | `GameServer.EndGame` | postfixes | Clear offline characters' round flags on an unsaved end; revive kept crew on an unsaved end; reload the last good save if a write was blocked. |
 
 ### The restore
@@ -277,8 +281,8 @@ If the restore throws, `CS.blockSave` is set and the save will not be written.
 ### Why the restore is in `SavePlayers` and not at round end
 
 The restore must run **after** mission pay and round-end talent effects (so they reach the body
-each player was actually driving), must cover the **save-and-quit** path (which calls
-`SavePlayers` without a normal round end), and must be a no-op on a failed-round reload (LuaCs's
+each player was actually driving), must cover every path that saves (including an order that
+calls `SavePlayers` before the round has ended), and must be a no-op on a failed-round reload (LuaCs's
 `roundEnd` hook also fires as a prefix on `GameSession.LoadPreviousSave`). A prefix on
 `MultiPlayerCampaign.SavePlayers` meets all three.
 
@@ -302,23 +306,29 @@ blocks the save, since `CrewManager.SaveMultiplayer` would otherwise drop the un
 
 ### The save-and-quit path
 
-Save-and-quit differs from a level transition in three ways the code handles explicitly:
+On game 1.15, save-and-quit ends the round before it saves, exactly like a level transition. So
+mission pay reaches the bodies players were driving, `CampaignMode.End` despawns the dead (a kept
+bot's items are in a duffel bag in the world, as on a transition) and the revive takes the
+`transition` path. (Up to game 1.13, save-and-quit saved first and paid the home bodies; that no
+longer happens.)
 
-- **Order.** `SavePlayers` runs *before* `MultiPlayerCampaign.End`, while `GameSession.IsRunning`
-  is still true. `End` sets `GameOver` from "no in-game client has a living character"; after the
-  restore, a player whose home is dead or benched has no living character, which would skew it.
-  The restore records `CS.restoredBeforeEnd` and whether anyone was alive *before* restoring, and
-  the `MultiPlayerCampaign.End` postfix puts back that pre-restore value. It never recomputes
-  `GameOver` from a Free-crew rule.
-- **Pay.** Mission pay is distributed while the round is closed down, after the restore, so on
-  save-and-quit the wallets that receive it are the home bodies'. This is a deliberate trade-off;
-  deferring pay across the save was judged not worth the save-critical complexity.
-- **Corpse inventory.** On a level transition, `CampaignMode.End` despawns dead bodies first, so a
-  kept bot's items are already in a duffel bag in the world and its saved inventory is cleared on
-  revival. On save-and-quit, vanilla saves a dead character's inventory from the corpse and deletes
-  the world items, so no duffel exists. A bot revived after save-and-quit therefore keeps the
-  inventory vanilla saved from its corpse, matching what vanilla does for a dead player's character
-  on that path. Nothing is duplicated either way.
+### The old save-before-End order
+
+CrewSwap still handles an order where `SavePlayers` and `SaveGame` run *before*
+`MultiPlayerCampaign.End`. The game used it for save-and-quit up to 1.13, and the Home & Harbor
+DLC's campaign ending still does. It differs in three ways:
+
+- **Order.** `SavePlayers` runs while `GameSession.IsRunning` is still true. `End` sets `GameOver`
+  from "no in-game client has a living character"; after the restore, a player whose home is dead
+  or benched has no living character, which would skew it. The restore records
+  `CS.restoredBeforeEnd` and whether anyone was alive *before* restoring, and the
+  `MultiPlayerCampaign.End` postfix puts back that pre-restore value. It never recomputes
+  `GameOver` from a Free-crew rule. The revive takes the `saveandquit` path.
+- **Pay.** Mission pay is distributed after the restore, so the wallets that receive it are the
+  home bodies'.
+- **Corpse inventory.** `End` has not despawned the dead yet, so vanilla saves a dead
+  character's inventory from the corpse and deletes the world items. A kept bot revived on this
+  path keeps the inventory vanilla saved from its corpse. Nothing is duplicated either way.
 
 ### Unsaved round ends
 
@@ -349,16 +359,18 @@ toggle are both on.
 
 ### The spawn
 
-`OB.spawnOne` mirrors vanilla's own player spawn (`GameServer.cs:3074-3117`) and mid-round respawn
-(`RespawnManager.cs:495-650`) minus `SetOwnerClient`:
+`OB.spawnOne` mirrors vanilla's own player spawn (`GameServer.cs:3112-3160` in game 1.15) and
+mid-round respawn (`RespawnManager.RespawnCharacters`) minus `SetOwnerClient`:
 
 1. `info.TeamID = Team1` (before `Character.Create`, whose constructor copies it), a spawn point
-   for the job on the main sub (or an outpost spawn point when the crew starts in the outpost,
-   `CrewManager.cs:354-357`), and a cleared cause of death unless permanently dead.
+   for the job on the main sub (or an outpost spawn point when the crew starts in the outpost:
+   `Level.ShouldSpawnCrewInsideOutpost(team, true)` and `CrewManager.GetOutpostSpawnpoints(team)`,
+   as `GameServer.cs:3099` does), and a cleared cause of death unless permanently dead. The job is
+   the saved `ActualJob`, not a temporary job override.
 2. `Character.Create(info, pos, name, 0, false, true)`: not a remote player, with AI, so the body
    is a plain bot with no owner.
-3. Saved inventory when the CCD has item data, otherwise job items; then health, orders, wallet,
-   salary, ID card tags and talents.
+3. Health first, then saved inventory when the CCD has item data, otherwise job items; then
+   orders, wallet, salary, ID card tags and talents (the order vanilla uses in 1.15).
 4. **`cd.HasSpawned = true` last.** From here on `SavePlayers` refreshes the CCD from this body.
 5. The body is recorded in `CS.absent[info.ID]`.
 
@@ -370,7 +382,7 @@ CCD, after the spawn, the body is removed and the mod switches itself off with
 The info is **never** added to the `CrewManager` roster (no `AddCharacterInfo`, no
 `InitializeCharacter`). An undriven body with `HasSpawned` set and its owner absent is exactly the
 state vanilla already saves for a player who left mid-round while their body lived on
-(`MultiPlayerCampaign.SavePlayers`' absent branch, `MultiPlayerCampaign.cs:303-325`): alive, the
+(`MultiPlayerCampaign.SavePlayers`' absent branch, `MultiPlayerCampaign.cs:312-334`): alive, the
 CCD is refreshed from the body; dead, vanilla applies the death penalty and resets the CCD. Nothing
 new is persisted, so the campaign stays vanilla-loadable, and the integrity check sees the
 character in the CCD store only, where it always was.
@@ -389,18 +401,18 @@ wrong for a character that played a whole round as a bot. CrewSwap's save hooks
 own outcome on an error instead of blocking the save:
 
 - **Old corpses.** The branch takes the *first* non-husk body with the CCD's info
-  (`MultiPlayerCampaign.cs:308`). If an offline bot died, its owner rejoined, was respawned (the
-  corpse was not their `c.Character`, so `RespawnManager.cs:369` left it) and then left again, the
+  (`MultiPlayerCampaign.cs:318`). If an offline bot died, its owner rejoined, was respawned (the
+  corpse was not their `c.Character`, so `RespawnManager.cs:355` left it) and then left again, the
   corpse would come first and the living character would be penalized and reset. The pre-save hook
-  despawns such corpses (as `CampaignMode.End` does before a normal save, `CampaignMode.cs:957-962`;
-  save-and-quit saves mid-round and does not).
+  despawns such corpses (as `CampaignMode.End` does before a normal save; the old save-before-End
+  order saves mid-round and does not).
 - **Money.** On a death, `Reset()` nulls `WalletData` (`CharacterCampaignData.cs:142-147`). The
   pre-save hook saves the dead body's wallet (`Wallet:Save()`) from the Lua reference held in
   `CS.absent`, and the post-save hook puts it back when vanilla reset it, so an offline character
   keeps its money like a connected player's does. Not in Permadeath, and not after a disconnect
   death.
 - **`StartItemsGiven`.** Vanilla spawns saved items when `HasItemData || StartItemsGiven` and throws
-  on missing item data (`GameServer.cs:3090-3098`, `CharacterCampaignData.cs:163-166`). The
+  on missing item data (`GameServer.cs:3136-3140`, `CharacterCampaignData.cs:163-166`). The
   post-save hook clears `StartItemsGiven` on an offline owner's CCD that has no item data, so their
   next spawn gets job items instead of an exception.
 
@@ -409,7 +421,7 @@ own outcome on an error instead of blocking the save:
 `SavePlayers` is what clears every CCD's `HasSpawned`. A round that ends without a save (a vote, a
 crew-down failure, an admin end without saving) leaves it set, and a death's `CauseOfDeath` with it;
 if the campaign then carries on from memory, the next `SavePlayers` would penalize and reset an
-absent owner who never played that round (`MultiPlayerCampaign.cs:317-323`). The
+absent owner who never played that round (`MultiPlayerCampaign.cs:325-333`). The
 `crewswap.offline.endgame` postfix on `GameServer.EndGame` clears both on every absent owner's CCD
 when `wasSaved` is false, and the round-start pass clears any that are still left. Both run whenever
 `CS.campaignOk` holds, lockdowns included.

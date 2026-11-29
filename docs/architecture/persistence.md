@@ -137,7 +137,7 @@ attributes are not enough:
   (their XML was read long ago). At load, `server/identity.lua` sees a campaign object it has not
   seen and calls `bindMissing(infos, false)`: it re-matches the live infos to mirror rows with
   `core/mirror.match` and logs `identity: re-matched N of M from the mirror`. Nothing is minted.
-- **A save written while the mod was off.** A game-version mismatch or a sandboxed server means vanilla
+- **A save written while the mod was off.** A game-version mismatch, a sandboxed server or an enabled DLC means vanilla
   wrote the save without any `crewswap_*` attributes. The mirror still holds each character's sid
   *and* record, so they are restored when the mod comes back.
 
@@ -159,12 +159,15 @@ Because money is per character in CrewSwap, every roster bot's wallet is stored 
 1. **Stage.** In the `CampaignMode.End` prefix, `CS.snapshotWallets()` copies each bot's
    `Wallet.Balance` and `Wallet.RewardDistribution` into `CS.walletStage`, keyed by sid. If any body
    cannot be read, the save is blocked rather than written with a stale wallet.
-2. **Commit.** In the `SaveUtil.SaveGame` prefix of a save that is really being written (not the
+2. **Commit.** In the `GameSession.Save` prefix of a save that is really being written (not the
    save-on-load, not a blocked save), `CS.commitWallets()` re-snapshots the live wallets and moves
-   the stage into the records. A failure there also blocks the write. The re-snapshot is needed
-   because on save-and-quit the save is written **before** `CampaignMode.End` runs, so there is no
-   stage yet: the commit's own re-snapshot is what writes the wallets, and the stage taken
-   afterwards at `End` is dropped by the `GameServer.EndGame` postfix.
+   the stage into the records. It runs before `MultiPlayerCampaign.Save` writes the records. (LuaCs
+   refuses patches on `SaveUtil`, so the commit sits on `GameSession.Save`, which
+   `SaveUtil.SaveGame` calls for every real save.) A failure there also blocks the write. The
+   re-snapshot is needed for an order where the save is written **before** `CampaignMode.End`
+   runs (the old save-and-quit order, still used by the DLC ending), so there is no stage yet: the
+   commit's own re-snapshot is what writes the wallets, and the stage taken afterwards at `End` is
+   dropped by the `GameServer.EndGame` postfix.
 3. **Discard.** On an unsaved end, the `GameServer.EndGame` postfix drops the stage.
 4. **Restore.** In the `CrewManager.InitRound` postfix and on `character.created`, each roster bot
    with a stored `wbal` gets `Balance` set, `ForceUpdate()` called, and `SetRewardDistribution(wrd)`.

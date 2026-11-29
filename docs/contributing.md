@@ -44,7 +44,7 @@ You need:
 - **bash** and **zip** for packaging.
 - **mdBook** if you edit the documentation (`mdbook serve` from the repository root previews it locally).
 - For in-game testing: a Barotrauma dedicated server and client of the targeted version, with
-  LuaCsForBarotrauma installed server-side and client-side LuaCs enabled on the client. See
+  LuaCsForBarotrauma enabled on both, and `DisableLuaSandbox=true` on the server only. See
   [Requirements](guide/requirements.md).
 
 ## Running the tests
@@ -165,15 +165,20 @@ One-time setup for a fork or fresh repo: in the GitHub repo, set **Settings > Pa
 
 When the game updates, CrewSwap switches itself off (`OFF: version mismatch`). When LuaCs updates,
 it only logs `[CrewSwap] WARNING: built for LuaCs <expected>, running on <found>; continuing (patch
-audit and self-tests still guard)` and keeps running, relying on the patch-install audit and the
-start-up and runtime checks to catch a breaking change. Either way, supporting the new version properly is careful
+audit and boot probes still guard)` and keeps running, relying on the patch-install audit, the
+start-up probes and the runtime checks to catch a breaking change. Either way, supporting the new version properly is careful
 work, because a patch that still *resolves* can still be *wrong*:
 
 1. Read the game and LuaCs changelogs.
 2. For every patch in [Patches](architecture/patches.md), check the target method in the new source:
-   signature, parameter names, and the behaviour the patch depends on (for example the order of
-   steps inside `GameSession.EndRound`, or what `SavePlayers` removes).
-3. Update `EXPECT_GAME` and/or `EXPECT_LUACS` in `mod/CrewSwap/Lua/crewswap/shared/build.lua`.
+   signature (every patch names its parameter types), parameter names, and the behaviour the patch
+   depends on (for example the order of steps inside `GameSession.EndRound`, or what
+   `SavePlayers` removes). In the LuaCs source, also re-check the list of classes it refuses to
+   patch (`prohibitedHooks` in `LuaPatcherService.cs`) and how it writes changed parameters back.
+   After deploying, check the server console for LuaCs `has multiple overloads` warnings on a
+   CrewSwap target.
+3. Update `EXPECT_GAME` and/or `EXPECT_LUACS` (the LuaCsForBarotrauma package modversion) in
+   `mod/CrewSwap/Lua/crewswap/shared/build.lua`, and `gameversion` in `mod/CrewSwap/filelist.xml`.
 4. Run the unit tests, deploy to a test server, run the selftest, and play through the save-related
    rows of the [manual test checklist](architecture/testing.md#manual-test-checklist) on a
    throwaway campaign.

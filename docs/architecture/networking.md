@@ -17,7 +17,8 @@ without a `modversion` change would let clients keep a cached copy with stale sc
 every release gets a new `modversion` (stamped by `tools/package.sh`) and why the client and server
 also compare `BUILD` in the hello.
 
-A client without client-side LuaCs still receives the package but never runs its Lua. It can play
+A client without LuaCsForBarotrauma enabled still receives the package (LuaCs is only an optional
+dependency, and the server never sends LuaCs itself) but never runs its Lua. It can play
 the campaign as vanilla; it just cannot switch.
 
 ## Messages
@@ -65,9 +66,9 @@ The handshake is shaped around both:
   in-game client it has no hello from, every `HELLO_ASK_EVERY = 5` s, at most `HELLO_ASKS = 12`
   times; the client answers with a fresh hello. The hello tables also survive a server Lua reload
   (`server/main.lua` copies them), and any carried-over hello from a different build is marked bad.
-- **No client-side LuaCs.** If a client has been in game for `NO_HELLO_AFTER = 90` s with no hello
+- **No LuaCs on the client.** If a client has been in game for `NO_HELLO_AFTER = 90` s with no hello
   while the mod is active, it is told once:
-  `[CrewSwap] This server uses CrewSwap. Turn on client-side LuaCs (LuaCs settings), then rejoin to switch between crew.`
+  `[CrewSwap] This server uses CrewSwap. To switch between crew, subscribe to and enable the "LuaCsForBarotrauma" Workshop mod (2559634234), then rejoin.`
   It is not kicked.
 - **Stale or broken copies.** A hello whose `BUILD` differs from the server's, or whose probes
   failed, marks the client bad. It is told
