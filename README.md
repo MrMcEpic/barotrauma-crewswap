@@ -58,7 +58,7 @@ for every behaviour change while the mod is active.
 
 | | Needs |
 |---|---|
-| Game | Barotrauma **1.13.4.x** |
+| Game | Barotrauma **1.13.5.x** |
 | Server | [Lua for Barotrauma (LuaCsForBarotrauma)](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) installed server-side (tested against **the build at commit `85ded59`**; other builds get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)), with its C# run policy left at its default, plus CrewSwap |
 | Every player | **Client-side** Lua for Barotrauma, plus CrewSwap (downloaded automatically from the server, or subscribed on the Workshop) |
 
@@ -89,7 +89,7 @@ and [Client installation](https://mrmcepic.github.io/barotrauma-crewswap/book/gu
 
    ```text
    [CrewSwap] server loaded build 0.9.0-beta
-   [CrewSwap] running on game 1.13.4.x, LuaCs ...
+   [CrewSwap] running on game 1.13.5.x, LuaCs ...
    [CrewSwap] save folder: ...
    [CrewSwap] admin: config: pool=shared protect=on (defaults)
    [CrewSwap] modules loaded: ...

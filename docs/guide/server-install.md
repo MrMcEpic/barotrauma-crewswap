@@ -78,7 +78,7 @@ Start the server and look for these lines in the server console or log:
 
 ```text
 [CrewSwap] server loaded build <build>
-[CrewSwap] running on game 1.13.4.<n>, LuaCs <revision>
+[CrewSwap] running on game 1.13.5.<n>, LuaCs <revision>
 [CrewSwap] save folder: <path>
 [CrewSwap] admin: config: pool=shared protect=on (defaults)
 [CrewSwap] modules loaded: game, patch, selftest, spawn, identity, switch, presence, roundend, death, crewdown, safety, admin
@@ -87,7 +87,7 @@ Start the server and look for these lines in the server console or log:
 ```
 
 - `LuaCs <revision>` is the LuaCs commit as LuaCs reports it, which may be a full hash; with the
-  tested build it starts with `85ded59`.
+  tested build it starts with `c6e8829`.
 - `patches installed: N/N`, with both numbers the same, means every patch went in.
 - If the LuaCs build isn't the tested one, a `[CrewSwap] WARNING: built for LuaCs ...` line
   follows the `running on game` line. CrewSwap keeps running; see the warning signs below.

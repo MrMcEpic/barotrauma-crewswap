@@ -11,7 +11,7 @@ Files in this folder:
 ## Before you start
 
 - You need a Steam account that owns Barotrauma, with the game at the version CrewSwap targets
-  (1.13.4.x).
+  (1.13.5.x).
 - Build the release package from a clean checkout of the release tag:
 
   ```sh

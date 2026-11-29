@@ -48,7 +48,7 @@ These are failures even if switching "works":
 
 ## Constraints
 
-- **Pinned versions.** The build targets Barotrauma 1.13.4.x and was tested against one LuaCs
+- **Pinned versions.** The build targets Barotrauma 1.13.5.x and was tested against one LuaCs
   commit (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`). On a game-version mismatch the
   mod installs no patches and the campaign runs as plain vanilla; a different LuaCs commit only
   logs a warning, and the patch-install audit and self-tests are the guard (see

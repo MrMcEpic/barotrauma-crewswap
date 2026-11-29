@@ -1,7 +1,7 @@
 -- Pure: compare the running game / LuaCs versions with the ones this build was made for.
 local M = {}
 
--- '1.13.4' matches '1.13.4' and '1.13.4.<anything>', but not '1.13.40'.
+-- '1.13.5' matches '1.13.5' and '1.13.5.<anything>', but not '1.13.50'.
 local function gameMatches(found, want)
   if type(found) ~= 'string' or found:sub(1, #want) ~= want then return false end
   local nextChar = found:sub(#want + 1, #want + 1)

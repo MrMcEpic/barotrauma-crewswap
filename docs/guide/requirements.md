@@ -4,8 +4,8 @@
 
 | Component | Version CrewSwap 0.9.0 was built for |
 |---|---|
-| Barotrauma | **1.13.4.x** (any 1.13.4 revision) |
-| Lua for Barotrauma (LuaCs) | tested against the build at commit **`85ded59`**; other builds get a warning ([Workshop item 2559634234](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)) |
+| Barotrauma | **1.13.5.x** (any 1.13.5 revision) |
+| Lua for Barotrauma (LuaCs) | tested against the build at commit **`c6e8829`**; other builds get a warning ([Workshop item 2559634234](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)) |
 
 CrewSwap reaches deep into the campaign's save code, so it is strict about the game version.
 When the server starts, CrewSwap reads the real game version and the LuaCs build.

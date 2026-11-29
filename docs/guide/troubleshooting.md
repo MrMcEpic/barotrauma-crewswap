@@ -103,7 +103,7 @@ the console).
 CrewSwap does this when it finds something it can't safely work around. Common reasons:
 
 - `patch crewswap.<name> (...)`: a game method CrewSwap patches has changed. This usually means
-  a game hotfix: the version gate accepts any 1.13.4.x revision, but a hotfix can still change
+  a game hotfix: the version gate accepts any 1.13.5.x revision, but a hotfix can still change
   a method.
 - `loading crewswap.server.<module>: ...`: one of CrewSwap's files failed to load. A
   damaged or partial install is the usual cause.

@@ -23,7 +23,7 @@ tested against one game version and one LuaCs commit, recorded in `shared/build.
 version is enforced; the LuaCs commit is advisory:
 
 ```lua
-EXPECT_GAME = '1.13.4',     -- any 1.13.4.x revision
+EXPECT_GAME = '1.13.5',     -- any 1.13.5.x revision
 EXPECT_LUACS = '<commit>',  -- short git hash; the first 7 characters are compared
 ```
 
@@ -75,7 +75,7 @@ while a LuaCs change that does break a patch is already caught by the patch-inst
 
 Every server `Hook.Patch` goes through `P.patch` in `server/patch.lua`, which wraps it in `pcall`.
 A patch that does not resolve (a renamed method or changed signature, typically from a game hotfix,
-since the gate accepts any 1.13.4.x revision) calls `CS.fail('patch <id> (<class>.<method>): ...')`.
+since the gate accepts any 1.13.5.x revision) calls `CS.fail('patch <id> (<class>.<method>): ...')`.
 The console prints `patches installed: N/N` at load; anything less than all of them means the mod
 is off.
 

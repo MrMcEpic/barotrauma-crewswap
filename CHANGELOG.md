@@ -6,6 +6,12 @@ package. The full, more detailed changelog lives in the
 
 ## [Unreleased]
 
+### Changed
+
+- Targets Barotrauma **1.13.5.x** (the November 2026 security hotfix) and LuaCs commit `c6e8829`.
+  None of the game code CrewSwap patches changed in 1.13.5. On 1.13.4 the mod now switches itself
+  off with the usual version-mismatch notice, so update the game and LuaCs together.
+
 ### Added
 
 - **Offline players' characters play as AI bots.** From the next round on, vanilla spawns no

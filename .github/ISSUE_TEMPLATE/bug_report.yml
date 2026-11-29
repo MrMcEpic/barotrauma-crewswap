@@ -58,7 +58,7 @@ body:
     attributes:
       label: Barotrauma version
       description: Shown in the main menu and at the top of the server log.
-      placeholder: "1.13.4.x"
+      placeholder: "1.13.5.x"
     validations:
       required: true
 
@@ -67,7 +67,7 @@ body:
     attributes:
       label: Lua for Barotrauma (LuaCs) version
       description: The LuaCs version or commit, on the server and on the affected client if different. (LuaCs prints its version in the console when it loads.)
-      placeholder: "commit 85ded59"
+      placeholder: "commit c6e8829"
     validations:
       required: true
 

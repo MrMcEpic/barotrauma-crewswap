@@ -7,7 +7,7 @@ Paths are relative to `mod/CrewSwap/`.
 
 | File | Purpose |
 |---|---|
-| `filelist.xml` | The content package: `name="CrewSwap"`, `modversion`, `gameversion="1.13.4.0"`, `corepackage="false"`, and one `<Item>` entry for the sync file. `modversion` is stamped by `tools/package.sh`. |
+| `filelist.xml` | The content package: `name="CrewSwap"`, `modversion`, `gameversion="1.13.5.0"`, `corepackage="false"`, and one `<Item>` entry for the sync file. `modversion` is stamped by `tools/package.sh`. |
 | `ModConfig.xml` | Two autoruns: `Lua/crewswap/server/main.lua` with `Target="Server"` and `Lua/crewswap/client/main.lua` with `Target="Client"`. Because a `ModConfig.xml` exists, LuaCs skips the legacy `Lua/Autorun` folder scan. Everything else is reached through `require`. |
 | `Content/crewswap_sync.xml` | An empty `<Items></Items>` file. Lua files do not count as multiplayer-synced content, so without at least one synced file the server would neither send the mod to clients nor require it. An item file is synced, and an empty `items` root creates no prefabs and logs no errors. |
 
@@ -22,7 +22,7 @@ Returns `{ BUILD, MODVERSION, EXPECT_GAME, EXPECT_LUACS }`.
 - `BUILD` is the exact build string. The client sends it in its hello and the server compares it
   for equality, so server and clients must run copies from the same package.
 - `MODVERSION` is written into the save's `<CrewSwap>` element.
-- `EXPECT_GAME` (`'1.13.4'`) and `EXPECT_LUACS` (a short LuaCs commit hash) are what the version
+- `EXPECT_GAME` (`'1.13.5'`) and `EXPECT_LUACS` (a short LuaCs commit hash) are what the version
   gate compares against. A game mismatch turns the mod off; a LuaCs mismatch only logs a warning.
 
 In the repository, `BUILD` and `MODVERSION` hold the current release values (`'0.9.0-beta'` /
@@ -36,7 +36,7 @@ No game globals, no side effects beyond their own tables. Each has a matching `t
 ### `core/version.lua`
 
 - `compare(found, expect)` → `ok, reason, warning`. The game matches when it equals `EXPECT_GAME`
-  or starts with `EXPECT_GAME .. '.'` (so `1.13.4.2` matches but `1.13.40` does not); a game
+  or starts with `EXPECT_GAME .. '.'` (so `1.13.5.2` matches but `1.13.50` does not); a game
   mismatch returns `false, 'game <found>'`, and takes precedence (no warning). LuaCs is compared on
   the first 7 characters of the commit hash: a different, short, empty or unreadable commit returns
   `true, nil, warning`, where `warning` is the line
