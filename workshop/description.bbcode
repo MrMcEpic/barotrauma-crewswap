@@ -21,6 +21,7 @@ CrewSwap was built with AI assistance (Claude), under the direction and review o
 [*][b]Click to switch.[/b] Click a crew member's row in the crew list to take control of them. Rows someone else is playing are greyed out and labelled with their name. Dragging rows and the order buttons work as usual.
 [*][b]Shared pool or own crew.[/b] In shared mode any free crew member can be taken; in own mode you can take your own character, crew you own (hired in own mode, claimed by playing them first, or assigned by an admin) and crew nobody has claimed yet.
 [*][b]Home protection[/b] (on by default). While you play someone else, other players can't take your own character.
+[*][b]Offline players stay in the crew.[/b] While a player is offline, their own character plays as an AI bot every round, and they get it back when they rejoin. It is still saved as theirs, and home protection decides whether anyone else can take it. Admins can turn this off with [b]!crewswap offlinebots off[/b].
 [*][b]Keep playing after death.[/b] Pick another free crew member from the crew list instead of spectating.
 [*][b]Per-character wallets.[/b] Money belongs to the character; round-end pay goes to the character you were driving (on save-and-quit it goes to each player's own character).
 [*][b]Dead crew come back.[/b] Outside Permadeath, crew members who aren't anyone's own character are no longer deleted when they die; they come back as bots next round.
@@ -35,14 +36,16 @@ CrewSwap was built with AI assistance (Claude), under the direction and review o
 [*]There's a 3 second cooldown between switches.
 [*]New players can switch once they have spawned in the campaign for the first time.
 [*]Disconnecting hands your current body back to the AI instead of letting the disconnect timer kill it.
+[*]While you're offline your own character keeps playing as a bot; when you rejoin you take it back, even if it's unconscious or someone else is playing it.
 [/list]
 
 [h2]Admin commands[/h2]
 Type these in chat. They're hidden from public chat (except when CrewSwap is off because of a version mismatch). [b]status[/b] works for everyone; the rest need an admin.
 [list]
-[*][b]!crewswap[/b] or [b]!crewswap status[/b]: is CrewSwap active, pool mode, home protection.
+[*][b]!crewswap[/b] or [b]!crewswap status[/b]: is CrewSwap active, pool mode, home protection, offline bots.
 [*][b]!crewswap pool shared|own[/b]: any free crew member can be taken, or only your own character, crew you own and unclaimed crew.
 [*][b]!crewswap protect on|off[/b]: whether players' own characters can be taken by others.
+[*][b]!crewswap offlinebots on|off[/b]: whether offline players' characters play as AI bots (on by default; from the next round).
 [*][b]!crewswap owner "<character>" "<player>"[/b]: give a crew member to a connected player.
 [*][b]!crewswap check[/b]: re-run the integrity check and lift an integrity lockdown if it passes (it can't turn CrewSwap back on after a FAIL).
 [/list]

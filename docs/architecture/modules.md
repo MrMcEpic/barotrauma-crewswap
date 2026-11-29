@@ -70,9 +70,10 @@ Session-to-stable-id bindings and per-character records.
 - `new()` → registry with `bySession` (`CharacterInfo.ID` → sid) and `chars` (sid → record).
 - `R:bind(sessionId, sid)`, `R:sidOf(sessionId)`, `R:record(sid)` (creates on demand),
   `R:prune(liveSessionIds)` (drops stale bindings, keeps records).
-- `FIELDS` maps record fields to XML attributes: `last`, `owner`, `home`, `wbal`, `wrd`, `lastAt`
-  → `crewswap_last`, `crewswap_owner`, `crewswap_home`, `crewswap_wbal`, `crewswap_wrd`,
-  `crewswap_lastat`. `NUMERIC` marks `wbal`, `wrd` and `lastAt`. `ID_ATTR = 'crewswap_id'`.
+- `FIELDS` maps record fields to XML attributes: `last`, `owner`, `home`, `wbal`, `wrd`, `lastAt`,
+  `seenAt` → `crewswap_last`, `crewswap_owner`, `crewswap_home`, `crewswap_wbal`, `crewswap_wrd`,
+  `crewswap_lastat`, `crewswap_seenat`. `NUMERIC` marks `wbal`, `wrd`, `lastAt` and `seenAt`.
+  `ID_ATTR = 'crewswap_id'`.
 - `encodeAttrs(rec)` / `decodeAttrs(map)`: record ↔ attribute strings.
 - `campaignElement(state)` / `parseCampaignElement(map)`: the `<CrewSwap campaignguid modversion>`
   element.
@@ -95,9 +96,13 @@ Where a player goes at round start or on rejoin.
 - `roundStart(players, views, toggles)` → list of `{ key, targetId }` moves. With protect on,
   nobody moves. With protect off, each player goes to the character they last played if it is
   Free for them, is not their home, and nobody earlier in the list claimed it.
-- `rejoin(player, views, toggles)` and `rejoinTarget(...)`: the same rule for one rejoining
-  player, falling back to their own home body when that is Free for them (a rejoiner whose body was
-  handed back to the AI otherwise has no character).
+- `rejoin(player, views, toggles)`: the same rule for one rejoining player.
+- `homeReturnTarget(player, views, toggles)` → `targetId, evictKey` or nil: the owner's way back
+  into their own living home body (a released home or an offline bot). It needn't be conscious,
+  only crew, alive, not removed and an AI body. When another player drives it, `evictKey` is their
+  account key; a body still bound to a client that is gone (`'remote:?'`) is not taken.
+- `rejoinTarget(...)` → `targetId, evictKey`: `rejoin`, falling back to `homeReturnTarget` (a
+  rejoiner whose body was handed back to the AI otherwise has no character).
 
 ### `core/grace.lua`
 
@@ -128,15 +133,39 @@ What happens to a dead crew member at round end.
 - `dropsAtSave(body)`: whether vanilla `SavePlayers` itself removes this body's info (a dead bot
   with an inventory that did not die of a disconnect).
 
+### `core/offline.lua`
+
+The decisions behind offline players' characters playing as bots. Facts are plain tables, one per
+CCD, built by `server/offline.lua` (the field list is in `tests/test_offline.lua`).
+
+- `plan(facts, ctx)` with `ctx = { campaignOk, active, enabled, cap }` → `{ spawn, clearStale,
+  skipped = { { fact, why } } }`. Nothing at all unless `campaignOk`; stale round flags (an offline
+  owner with no living body still marked spawned, or with a non-permanent cause of death) are
+  listed even when inactive or the toggle is off; spawns only when both are on. The first skip
+  reason wins, in this order: `online`, `no character`, `discarded`, `permanently dead`, `no job`,
+  `waiting for the shuttle`, `has a body`, `in the bot roster`; then the candidates are sorted
+  most recently seen first (`seenAt`, else `lastAt`, then sid, then id) and those past the cap are
+  skipped as `over the cap`.
+- `itemMode(hasItemData, startItemsGiven)` → `'items'` (saved inventory) or `'job'` (job items).
+- `stash(facts)`: which tracked bodies' wallets to keep before `SavePlayers` resets their CCDs
+  (offline, spawned, the body dead or removed, not a disconnect death, not permanently dead).
+- `afterSave(facts)` → `{ restoreWallet, clearStartItems }`.
+- `permadeathApplies(ctx)`: undriven permadeath applies when the campaign is ours, in Permadeath,
+  not a disconnect, and either active or the body is tracked in `CS.absent` (after a lockdown).
+- `corpses(facts)`: absent owners whose dead bodies must be despawned before `SavePlayers` because
+  a living body with the same info exists.
+- `unsaved(facts)` → `{ clearSpawned, clearCause }` for an end without a save.
+
 ### `core/commands.lua`
 
 The admin chat command and config file.
 
-- `PREFIX = '!crewswap'`, `DEFAULTS = { pool = 'shared', protect = true }`.
-- `parse(text)` → `nil` (not ours) or `{ op = 'status'|'check'|'pool'|'protect'|'owner'|'error', ... }`.
+- `PREFIX = '!crewswap'`, `DEFAULTS = { pool = 'shared', protect = true, offlinebots = true }`.
+- `parse(text)` → `nil` (not ours) or `{ op = 'status'|'check'|'pool'|'protect'|'offlinebots'|'owner'|'error', ... }`.
   Tokens split on whitespace with `"double quoted"` parts kept whole; `!crewswapper` is not a match.
-- `configEncode(t)` / `configDecode(s)`: the `pool=...` / `protect=on|off` text format; unknown
-  lines and bad values fall back to defaults.
+- `configEncode(t)` / `configDecode(s)`: the `pool=...` / `protect=on|off` / `offlinebots=on|off`
+  text format; missing and unknown lines and bad values fall back to defaults, so an older file
+  without `offlinebots` reads as on.
 - `statusText(t, info)`, `FAIL_NOTICE`, and `findByName(list, name)` (case-insensitive exact
   match, then a unique prefix; `'none'` or `'ambiguous'` otherwise).
 
@@ -149,8 +178,9 @@ count, then per entry `UInt16` entity id, `String` controller name, `Boolean` fr
 ## `server/`: adapters
 
 Loaded by `server/main.lua` in this order: `game`, `patch`, `selftest`, `spawn`, `identity`,
-`switch`, `presence`, `roundend`, `death`, `crewdown`, `safety`, `admin`. The order matters in a
-few places (noted below), because modules append to shared hook lists and patch the same methods.
+`switch`, `offline`, `presence`, `roundend`, `death`, `crewdown`, `safety`, `admin`. The order
+matters in a few places (noted below), because modules append to shared hook lists and patch the
+same methods.
 
 ### `server/main.lua` (autorun)
 
@@ -177,14 +207,17 @@ The game adapter everything else uses.
 - `G.accountKey(client)`: `AccountId.StringRepresentation`, or `'addr:<address>'` when there is no
   account id (matching how vanilla keys CCDs).
 - `G.clients()`, `G.campaign()` (the `MultiPlayerCampaign` or nil), `G.isCrew(ch)`,
-  `G.controllerOf(ch)`, `G.homeOf(ch)`, `G.homeBodyOf(client)` (the live body of the client's CCD
-  info, searched each time so it survives respawns and mid-round joins).
+  `G.controllerOf(ch)`, `G.homeOf(ch)`, `G.homeBodyOf(client)` (the body of the client's CCD
+  info, searched each time so it survives respawns and mid-round joins; a living body wins over a
+  corpse of the same info, because a vanilla respawn reuses the info without despawning the old
+  corpse).
 - `G.view(ch)` and `G.crewViews()`: plain views `{ id, sid, alive, conscious, removed, crew, isAI,
   controller, controllerName, homeOf, owner, name }` for the core modules. Crew means a Team1 human
   whose info is a CCD info (a home) or is in `CrewManager:GetCharacterInfos(true)` (bots and the
   bench). Stable ids are only minted while `CS.active`.
 - `G.tell(client, text)`, `G.announce(text)`, `G.isAdmin(client)` (`ClientPermissions.ManageSettings`),
-  `G.now()` (`Timing.TotalTime`), `G.isPermadeath()`, `G.toggles()`.
+  `G.now()` (`Timing.TotalTime`), `G.isPermadeath()`, `G.toggles()` (readers test
+  `toggles.offlinebots ~= false`, so a table without the key means on).
 - `G.checkLiveList()`: on the first campaign round, proves the real crew list converts; on failure
   the mod switches itself off (`SELFTEST FAIL live-crew-list`).
 
@@ -225,20 +258,43 @@ Stable ids and campaign state. See [Persistence](persistence.md).
   `SW.switch`; on denial `SW.deny`.
 - `SW.switch(client, target)`: the switch routine (see [Lifecycle](lifecycle.md#switch)).
 - `SW.release(client)`: hand the client's body back to the AI.
+- `SW.isTraitor(client)`: whether the client's character is an active traitor.
 - `SW.sendState(client)`, `SW.broadcastState()`: per-client `crewswap.state`.
 - `CS.isVoluntarySpectator(c)`: a lobby spectator, as opposed to one a permadeath kill set.
 - The `crewswap.hello` and `crewswap.request` receivers, the hello watchdog, and the
   "no client-side LuaCs" notice. See [Networking](networking.md).
 
+### `server/offline.lua` (`OB`)
+
+Offline players' characters as AI bots. See [Lifecycle](lifecycle.md#offline-players-characters).
+Loads before `presence` (which calls it) and before `roundend` (which keeps the hook lists it
+appends to).
+
+- `OB.roundStart()`: resets `CS.absent`, stamps `seenAt` for everyone connected (while active), runs
+  `core/offline.plan`, clears stale flags, logs each skip and spawns the rest. Called first by
+  `presence.lua`'s `roundStart` handler.
+- `OB.spawnOne(campaign, cd)` → body, or `nil, why`: the spawn itself, rolled back on any error.
+- `OB.facts(campaign)`, `OB.noteSeen(campaign, client)`, `OB.trackLeaver(client)` (called by
+  `presence.lua`'s leave handler before it releases the body).
+- `CS.absent[info.ID] = { cd, body }`: offline owners' bodies this round, spawned here or released
+  by `presence.lua`.
+- Postfix on `GameServer.EndGame` (`crewswap.offline.endgame`): clear round flags on an unsaved end.
+- `CS.onSavePlayersPre` / `CS.onSavePlayersPost` entries: despawn old corpses and stash wallets;
+  restore wallets and clear `StartItemsGiven`. Errors are logged and never block the save.
+- `OB.FORCE_FILE`: the development-only `force-offline-spawn-fail` marker.
+- Selftests `offline-patches` and `offline-api`.
+
 ### `server/presence.lua`
 
 - `client.disconnected` (a prefix on vanilla's disconnect, so `client.Character` is still set):
-  record the client as last controller, then `SW.release` so the body reverts to AI instead of
-  freezing.
+  `OB.trackLeaver`, record the client as last controller, then `SW.release` so the body reverts to
+  AI instead of freezing.
 - Postfix on `GameServer.OnInitializationComplete` queues a joining client; a `think` poll (every
   0.5 s, for up to `JOIN_WINDOW = 180` s) places them with `placement.rejoinTarget` once they are in
-  game and synced and the round is not ending.
-- `roundStart`: `placement.roundStart` moves for everyone present.
+  game and synced and the round is not ending. It takes a home back from another driver (not one
+  in a conversation or an active traitor), and retries while the client has a living home but no
+  body. During a lockdown it only returns a client to their own undriven home.
+- `roundStart`: `OB.roundStart()` first, then `placement.roundStart` moves for everyone present.
 
 ### `server/roundend.lua`
 
@@ -259,7 +315,8 @@ The round-end restore, kept dead crew and per-character wallets.
 
 - The kill redirect: prefix and postfix on `Character.KillProjSpecific`, plus a `think` safety net
   that gives the driver back if vanilla threw between them.
-- Undriven permadeath for a home the AI was running.
+- Undriven permadeath for a home the AI was running (decided by `core/offline.permadeathApplies`,
+  so it also holds after a lockdown for bodies tracked in `CS.absent`).
 - `RespawnManager.RespawnCharacters` prefix: let go of a dead borrowed corpse before respawn.
 - `RetainExperienceForNewCharacter` off (`SaveExperiencePoints` skipped,
   `GetSavedExperiencePoints` returns 0).
@@ -289,7 +346,8 @@ The integrity safety net. See [Safety](safety.md).
   a move.
 - `A.onChat(text, client)` on the `chatMessage` hook: parses with `commands.parse`, runs the
   command, and returns `true` so the message never shows in public chat (for every sender).
-- `A.run(client, cmd)`: `status` for everyone; `pool`, `protect`, `owner` and `check` for admins.
+- `A.run(client, cmd)`: `status` for everyone; `pool`, `protect`, `offlinebots`, `owner` and `check`
+  for admins.
 - Postfix on `CampaignMode.TryHireCharacter`: in `own` pool mode the hirer owns the new hire.
 
 ## `client/main.lua` (autorun)

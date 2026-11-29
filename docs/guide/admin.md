@@ -22,7 +22,7 @@ before the list:
 ## Summary
 
 ```text
-!crewswap status | pool shared|own | protect on|off | owner "<character>" "<player>" | check
+!crewswap status | pool shared|own | protect on|off | offlinebots on|off | owner "<character>" "<player>" | check
 ```
 
 | Command | Who | What it does |
@@ -32,6 +32,8 @@ before the list:
 | `!crewswap pool own` | Admin | Players can only take their own character, crew they own, and crew nobody has claimed yet |
 | `!crewswap protect on` | Admin | Players' own characters can only be played by them (default) |
 | `!crewswap protect off` | Admin | Players' own characters join the pool while their owner plays someone else |
+| `!crewswap offlinebots on` | Admin | Offline players' characters spawn as AI bots each round (default) |
+| `!crewswap offlinebots off` | Admin | Offline players' characters don't spawn (vanilla behaviour) |
 | `!crewswap owner "<character>" "<player>"` | Admin | Gives a crew member to a player (for `own` mode) |
 | `!crewswap check` | Admin | Runs the integrity check now and lifts an integrity lockdown if it passes (with a FAIL also on record, the lobby hold is released, so rounds can start again, but CrewSwap stays off (switching disabled) until the FAIL is fixed and the server restarted) |
 
@@ -41,15 +43,18 @@ admin-only message), for example:
 ```text
 [CrewSwap] Usage: !crewswap pool shared|own
 [CrewSwap] Usage: !crewswap protect on|off
+[CrewSwap] Usage: !crewswap offlinebots on|off
 [CrewSwap] Usage: !crewswap owner "<character>" "<player>"
-[CrewSwap] Usage: !crewswap status | pool shared|own | protect on|off | owner "<character>" "<player>" | check
+[CrewSwap] Usage: !crewswap status | pool shared|own | protect on|off | offlinebots on|off | owner "<character>" "<player>" | check
 ```
 
 ## `!crewswap status`
 
 ```text
-[CrewSwap] CrewSwap is active. Crew pool: shared. Home protection: on.
+[CrewSwap] CrewSwap is active. Crew pool: shared. Home protection: on. Offline players: AI bots.
 ```
+
+`Offline players: AI bots` becomes `Offline players: not spawned` when `offlinebots` is off.
 
 - `inactive right now` in place of `active` means CrewSwap is loaded but not running. This is
   normal before a campaign is loaded, in a non-campaign round, or under Ironman.
@@ -105,11 +110,61 @@ protection off, an admin has made you its owner with `!crewswap owner` (see the 
   This also changes [round start and rejoin](playing.md#round-start): players go back into
   the character they last played, if it's Free.
 
-Changing either setting takes effect immediately. The crew list updates for everyone, and
+Changing `pool` or `protect` takes effect immediately. The crew list updates for everyone, and
 nobody is pushed out of the character they're currently playing.
+
+Home protection also decides who may take an offline player's bot (see
+[`offlinebots`](#crewswap-offlinebots-onoff)): with protection on, nobody; with protection off,
+anyone it is Free for under the pool rules.
 
 If the setting can't be written to disk, you also see
 `[CrewSwap] Could not save the setting to disk; it applies until the server restarts.`
+
+## `!crewswap offlinebots on|off`
+
+```text
+[CrewSwap] Offline players' characters will play as AI bots from the next round.
+[CrewSwap] Offline players' characters will no longer spawn, from the next round.
+```
+
+- **On** (default): at every round start, the own character of each player who isn't connected
+  spawns as an AI bot and works through the round like any other bot. The save still files it as
+  that player's character (the same way vanilla saves a player who left mid-round), and the player
+  gets it back when they rejoin. See [Offline players](playing.md#offline-players).
+- **Off:** offline players' characters don't spawn, as in vanilla.
+
+The change takes effect at the **next round start**. Bots already in the round stay until it ends.
+
+Who may take an offline player's bot follows the other two settings, exactly as for any player's
+own character:
+
+| Home protection | Pool | Who can take it |
+|---|---|---|
+| on | any | Nobody; it stays a bot until its owner comes back |
+| off | `shared` | Anyone, while it's Free |
+| off | `own` | Only a player an admin made its owner with `!crewswap owner` |
+
+Things to know:
+
+- **How many spawn.** At most the server's `MaxPlayers` minus the players currently connected,
+  most recently connected first (a player counts as seen at each round start and save while
+  they're connected, and when they leave). Lower `MaxPlayers`, or turn the setting off, if a
+  public server has collected too many past players. Nothing is deleted either way.
+- **Who never spawns this way:** a character that is permanently dead, one its player replaced
+  with a new character, one with no job, and a new hire still waiting for the respawn shuttle.
+  Kicked and banned players count as offline.
+- **Deaths.** Outside Permadeath, an offline player's character that dies comes back next round
+  with vanilla's usual death penalty and keeps its money. In Permadeath the death is permanent.
+  If you don't want offline players to risk that, turn the setting off.
+- **Crew down.** Offline bots don't count as players for vanilla's crew-down check. When every
+  connected player is down, the round still ends, after CrewSwap's usual 2-minute window if
+  there's a Free crew member to switch into (with protection off, an offline bot can be one).
+- **Console lines.** At round start the console shows `offline: <name> is offline: spawned as an AI
+  bot` for each one, and `offline: not spawning <name>: <reason>` for each one skipped (`permanently
+  dead`, `discarded`, `no job`, `waiting for the shuttle`, `over the cap (<n>)`, ...). See
+  [Troubleshooting](troubleshooting.md#an-offline-players-character-didnt-spawn).
+- Outside a running CrewSwap campaign (Ironman, a version mismatch, a lockdown or a FAIL) nothing
+  spawns, and the campaign behaves as vanilla.
 
 ## `!crewswap owner "<character>" "<player>"`
 
@@ -162,7 +217,7 @@ crew member is stored exactly once and that nobody has gone missing (see
 
 ## The config file
 
-The `pool` and `protect` settings are **server-wide** (shared by every campaign on the server).
+The `pool`, `protect` and `offlinebots` settings are **server-wide** (shared by every campaign on the server).
 They are saved to:
 
 ```text
@@ -176,14 +231,16 @@ text:
 ```text
 pool=shared
 protect=on
+offlinebots=on
 ```
 
 - Values are lowercase (`shared`, `own`, `on`, `off`); anything else falls back to the default.
   (The chat commands, by contrast, are case-insensitive.)
-- **Defaults:** `pool=shared`, `protect=on`. If the file is missing, or a line is unreadable,
-  the default is used for that setting.
+- **Defaults:** `pool=shared`, `protect=on`, `offlinebots=on`. If the file is missing, or a line
+  is missing or unreadable, the default is used for that setting. A `config.txt` written before
+  `offlinebots` existed therefore reads as `offlinebots=on`.
 - CrewSwap reads the file **once, at server start**. The console shows
-  `[CrewSwap] admin: config: pool=shared protect=on (from file)`, or `(defaults)` when there is
+  `[CrewSwap] admin: config: pool=shared protect=on offlinebots=on (from file)`, or `(defaults)` when there is
   no file. To edit it by hand, stop the server first. Otherwise just use the chat commands,
   which write the file for you.
 
@@ -194,6 +251,7 @@ protect=on
 | `<save folder>/CrewSwap/config.txt` | The settings above |
 | `<save folder>/CrewSwap/selftest` | If this (empty) file exists, CrewSwap runs its in-game self-test at start-up (see [Testing](../architecture/testing.md)). Delete it afterwards. |
 | `<save folder>/CrewSwap/force-integrity-fail` | A developer test switch that makes every integrity check fail (so saves are blocked and CrewSwap locks down). Never leave it in place; delete it if present. |
+| `<save folder>/CrewSwap/force-offline-spawn-fail` | A developer test switch that makes every offline-bot spawn fail (the body is removed again and the character stays unspawned). Never leave it in place; delete it if present. |
 | `<save folder>/Multiplayer/<campaign>_CrewSwap.xml` | A recovery copy of CrewSwap's per-character data, written next to each campaign save. Leave it alone. The save itself is the source of truth. |
 
 CrewSwap's per-character data (ids, owner, last player, bot wallets) is stored **inside the

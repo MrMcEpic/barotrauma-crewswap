@@ -117,6 +117,8 @@ and [Client installation](https://mrmcepic.github.io/barotrauma-crewswap/book/gu
 - There's a 3 second cooldown between switches.
 - New players can switch once they have spawned in the campaign for the first time.
 - Disconnecting hands your current body back to the AI; it isn't killed by the disconnect timer.
+- While you're offline, your own character keeps playing as an AI bot each round (unless the admin
+  turns `offlinebots` off). You get it back when you rejoin.
 
 More in [Playing with CrewSwap](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/playing.html).
 
@@ -127,11 +129,13 @@ need an admin.
 
 | Command | What it does |
 |---|---|
-| `!crewswap` or `!crewswap status` | Shows whether CrewSwap is active, the crew pool mode and home protection. |
+| `!crewswap` or `!crewswap status` | Shows whether CrewSwap is active, the crew pool mode, home protection and the offline-bots setting. |
 | `!crewswap pool shared` | Any free crew member can be taken (default). |
 | `!crewswap pool own` | Players can only switch into their own character, crew they own (hired in `own` mode, claimed by playing them first, or assigned by an admin) and crew nobody has claimed. |
 | `!crewswap protect on` | Players' own characters cannot be taken by others (default). |
 | `!crewswap protect off` | Players' own characters can be taken while they are free. |
+| `!crewswap offlinebots on` | Offline players' characters play as AI bots each round, from the next round (default). |
+| `!crewswap offlinebots off` | Offline players' characters don't spawn (vanilla behaviour), from the next round. |
 | `!crewswap owner "<character>" "<player>"` | Makes a connected player the owner of a crew member (names match case-insensitively, a unique prefix is enough). |
 | `!crewswap check` | Re-runs the integrity check and lifts an integrity lockdown if it passes (it can't turn CrewSwap back on after a FAIL). |
 

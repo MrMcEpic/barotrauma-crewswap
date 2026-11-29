@@ -29,6 +29,9 @@ save never loses or duplicates a character.
 - **Death is not the end of your turn.** When the character you are driving dies, you can jump
   into another Free crew member.
 - **Two toggles**: the crew *pool* (`shared` or `own`) and *home protection* (on or off).
+- **Offline players stay in the crew.** An offline player's own character plays as an AI bot each
+  round (a third setting, `offlinebots`, on by default) and is still saved as theirs, so the
+  campaign stays vanilla-loadable.
 
 ## Anti-goals
 
@@ -122,11 +125,12 @@ touches the game*:
  shared/   build.lua          version stamp + expected game/LuaCs versions
  core/     pure Lua: plain tables in, plain tables out. No game globals. Unit-tested.
            rules  registry  mirror  placement  grace  integrity  revive
-           commands  statecodec  version
+           offline  commands  statecodec  version
  server/   adapters: every server game call and every Hook.Patch
            main (autorun, version gate, CS.active)
            game (views of live objects)   patch (Hook.Patch wrapper)   selftest
-           spawn  identity  switch  presence  roundend  death  crewdown  safety  admin
+           spawn  identity  switch  offline  presence  roundend  death  crewdown
+           safety  admin
  client/   main.lua (autorun): crew-list click, row styling, housekeeping, messages
 ```
 

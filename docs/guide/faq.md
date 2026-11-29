@@ -80,8 +80,31 @@ usual death penalty if the round was saved. In Permadeath, every death is perman
 ### What if I disconnect while playing a bot?
 
 The bot goes back to the AI straight away and keeps working. When you rejoin, you go back into
-your own character (or, with home protection off, into the character you last played), if it's
-Free.
+your own character (or, with home protection off, into the character you last played if it's
+Free). You get your own character back even if it's unconscious or another player is playing
+it; see [Rejoining](playing.md#joining-leaving-and-rejoining).
+
+### What happens to my character while I'm offline?
+
+By default it keeps playing as an AI bot, every round, until you're back. It is still your
+character: the save keeps it as yours, and you get it back when you rejoin (mid-round, you take
+over the bot; at the next round start, you spawn as it as usual). With home protection on
+(the default), nobody else can take it. See [Offline players](playing.md#offline-players).
+
+The admin can turn this off with `!crewswap offlinebots off`, and then an offline player's
+character doesn't spawn at all, as in vanilla.
+
+### Can my character die while I'm offline?
+
+Yes, like any other crew member. Outside Permadeath it comes back next round with vanilla's
+usual death penalty and keeps its money. In Permadeath the death is permanent, so if your group
+doesn't want offline players to take that risk, ask the admin to turn `offlinebots` off.
+
+### Is it safe to remove CrewSwap after offline players' characters have played as bots?
+
+Yes. An offline player's bot is saved exactly the way vanilla saves a player who left mid-round
+while their character was still alive, so vanilla loads it as that player's own character. It is
+never moved into the bot roster, and never saved twice.
 
 ### Can two players grab the same bot at once?
 

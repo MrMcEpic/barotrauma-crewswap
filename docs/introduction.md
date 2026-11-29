@@ -33,6 +33,9 @@ back into the shape vanilla expects.
   (taking one claims it).
 - **Home protection** (on by default). Your own character can only be played by you. Turn it off
   and your character joins the pool while you are playing someone else.
+- **Offline players stay in the crew.** An offline player's own character plays as an AI bot
+  each round until they're back, then they get it back. It is still saved as theirs, and home
+  protection decides whether anyone else may take it. Admins can turn this off.
 - **Jump in on death.** When the character you are playing dies, pick another free crew member
   straight away instead of waiting for the respawn shuttle.
 - **Per-character wallets.** Money belongs to the character, not to the player, and switching
@@ -47,7 +50,7 @@ back into the shape vanilla expects.
   would lose or duplicate a character. It keeps 20 rolling backups per campaign, and it switches
   itself off if the game version is not one it was built for (a different LuaCs build gets a
   warning, and every patch must still install cleanly or CrewSwap switches itself off).
-- **Admin chat commands.** `!crewswap status`, `pool`, `protect`, `owner` and `check`, typed in
+- **Admin chat commands.** `!crewswap status`, `pool`, `protect`, `offlinebots`, `owner` and `check`, typed in
   game chat. See [Admin commands](guide/admin.md).
 - **Stays out of the way.** CrewSwap only runs in multiplayer campaigns. It stays off in
   sandbox, mission and PvP rounds and in Ironman campaigns, and with nobody switching, a

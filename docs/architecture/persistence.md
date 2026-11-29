@@ -21,6 +21,9 @@ ones vanilla itself would make, and each is reported to the integrity check:
 - Vanilla's own `TryTakeOverBot` (only reached in Permadeath, when the player has no home yet or
   their home is permanently dead), which does the same thing.
 
+Offline players' characters, spawned as bots each round, are not a move either: they stay in their
+CCD and never enter the roster (see [below](#offline-players-characters)).
+
 ## Stable ids
 
 `CharacterInfo.ID` is reassigned every time a save is loaded, so it is only a per-session handle.
@@ -42,6 +45,7 @@ The in-memory registry (`core/registry.lua`, held in `CS.reg`) has two maps:
 | `home` | `crewswap_home` | Account key of the player whose home this became through a takeover or Permadeath adoption. Informational only (kept for diagnostics); the live home is always taken from the CCD. |
 | `wbal` | `crewswap_wbal` | Bot wallet balance. |
 | `wrd` | `crewswap_wrd` | Bot salary (reward distribution). |
+| `seenAt` | `crewswap_seenat` | `os.time()` when this character's **owner** was last connected (stamped for each connected client's own character at round start, at every `SavePlayers` and when they leave; only while active). Orders the offline-bot cap. `lastAt` cannot serve, because borrowers write it and an owner's own plays never do; it is only the fallback for a record saved before `seenAt` existed. |
 
 An **account key** is `AccountId.StringRepresentation`, or `addr:<address>` for a client without an
 account id, which is how vanilla keys CCDs too. Vanilla saves already contain these account ids in
@@ -173,6 +177,28 @@ Home wallets stay vanilla's (in the CCD). When a home dies for good in Permadeat
 `ApplyPermadeath` drops the CCD wallet; CrewSwap pays that balance into the campaign bank first
 (`homePermadeath` in `server/death.lua`).
 
+## Offline players' characters
+
+With the `offlinebots` toggle on, an offline player's own character is spawned as an AI bot each
+round (see [Lifecycle](lifecycle.md#offline-players-characters)). Storage-wise this adds nothing
+new:
+
+- The character stays in **its CCD** (`<campaign>_CharacterData.xml`), keyed to its owner, the
+  whole time. It is never added to the `CrewManager` roster, so it can't be saved as a bot, and the
+  integrity check finds it in the CCD store only, exactly as at the snapshot.
+- Spawned with `HasSpawned` set and no owning client, it is in the state vanilla's
+  `SavePlayers` already handles for a player who left mid-round: a living body refreshes the CCD
+  (inventory, health, orders and wallet; skills live on the info itself), and a dead one gets
+  vanilla's death penalty and a reset.
+- CrewSwap's only additions are a different wallet outcome on death (the money is put back after
+  the reset, outside Permadeath), clearing `StartItemsGiven` on a CCD without item data (both are
+  values vanilla itself writes), and the `seenAt` record field above.
+- The per-round tracking (`CS.absent`: the bodies CrewSwap spawned or released this round, and the
+  Lua reference used to read a dead body's wallet) lives in memory only.
+
+So a save written with offline bots loads in vanilla, or with CrewSwap off or on another version,
+with every offline player's character still theirs: never duplicated, never moved into the roster.
+
 ## The config file
 
 Server-wide settings, not per campaign:
@@ -182,31 +208,35 @@ Server-wide settings, not per campaign:
 ```
 
 `<SaveFolder>` is the game's save folder (`Game.SaveFolder`), the folder that contains
-`Multiplayer/`. The format is two `key=value` lines:
+`Multiplayer/`. The format is three `key=value` lines:
 
 ```text
 pool=shared
 protect=on
+offlinebots=on
 ```
 
-Missing file, unreadable file, unknown keys and bad values all fall back to the defaults
-(`pool=shared`, `protect=on`). The file is rewritten (via `.tmp` and a move) whenever an admin
+Missing file, unreadable file, missing lines, unknown keys and bad values all fall back to the
+defaults (`pool=shared`, `protect=on`, `offlinebots=on`); a file from before `offlinebots` existed
+reads as on. The file is rewritten (via `.tmp` and a move) whenever an admin
 changes a setting. If writing fails, the setting still applies until the server restarts and the
 admin is told.
 
-The same folder holds two optional marker files: `selftest` (run the in-game selftest at load; see
-[Testing](testing.md)) and `force-integrity-fail` (development only: makes every integrity check
-fail; see [Safety](safety.md)). Nothing is ever written inside the mod's own folder, because that
+The same folder holds three optional marker files: `selftest` (run the in-game selftest at load;
+see [Testing](testing.md)), `force-integrity-fail` (development only: makes every integrity check
+fail; see [Safety](safety.md)) and `force-offline-spawn-fail` (development only: makes every
+offline-bot spawn fail right after the body is created, so the rollback can be tested). Nothing is ever written inside the mod's own folder, because that
 folder ships to every client.
 
 ## Per-campaign vs per-session state
 
 | State | Lifetime |
 |---|---|
-| sids, records (owner, last played, wallets) | Per campaign, in the save. |
+| sids, records (owner, last played, owner last seen, wallets) | Per campaign, in the save. |
 | Campaign GUID | Per campaign, in the save. |
-| `pool`, `protect` | Server-wide, `config.txt`. |
+| `pool`, `protect`, `offlinebots` | Server-wide, `config.txt`. |
 | Who is driving whom | Per round, in memory only. The restore puts everyone home before every save. |
 | Kept dead, staged wallets, integrity snapshot | In memory, reset by round start or load. |
+| Offline-bot tracking (`CS.absent`), stashed offline wallets | In memory, reset at round start and on an unsaved end; the stash lives only from the `SavePlayers` prefix to its postfix. |
 | Hello state (client builds, join times) | In memory, reset when that client disconnects. Client builds, bad flags, join times and the no-LuaCs-notice flag are carried over a server Lua reload; the hello-ask counter is not. |
 | Switch cooldowns | In memory, time-based: they expire after 3 s (or are reset by a server Lua reload). |

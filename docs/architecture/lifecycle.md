@@ -24,7 +24,7 @@ On the server, `server/main.lua`:
 5. Defines `CS.recomputeActive` and a `roundStart` hook that recomputes it.
 6. Loads the server modules in dependency order. Each module installs its patches and hooks at
    load time and registers its selftest checks.
-7. Prints `modules loaded: ...` and `patches installed: N/N` (36 on the current build), then
+7. Prints `modules loaded: ...` and `patches installed: N/N` (37 on the current build), then
    computes `CS.active`.
 8. If `<SaveFolder>/CrewSwap/selftest` exists, runs the in-game selftest one second later.
 
@@ -70,6 +70,9 @@ Then the `roundStart` hooks run:
 - Round-end flags are reset; kept dead crew and staged wallets from the last round are cleared.
 - `safety.lua` clears the save-block flags, resets the list of legitimate removals and takes the
   round-start integrity snapshot.
+- **Offline bots** (`offline.lua`, called first by `presence.lua`'s `roundStart` handler, so
+  placement already sees them): stale round flags are cleared, then every offline owner's
+  character is spawned as an AI bot. See [Offline players' characters](#offline-players-characters).
 - **Placement** (`presence.lua`): with protect **on**, everyone stays in their home body. With
   protect **off**, each player is moved into the character they last played (the record with
   their account key in `last` and the latest `lastAt`), if it is Free for them.
@@ -166,8 +169,11 @@ CrewSwap redirects it:
 Related pieces:
 
 - **Undriven permadeath.** Vanilla only makes a death permanent through a driving client. When the
-  AI was running a player's home (its owner was playing someone else), the postfix applies
-  permadeath itself (again skipped when the cause of death is a disconnect), so "the character who died is permanently dead" holds for everyone.
+  AI was running a player's home (its owner was playing someone else, or is offline), the postfix
+  applies permadeath itself (again skipped when the cause of death is a disconnect), so "the
+  character who died is permanently dead" holds for everyone. It does so while CrewSwap is
+  active, and after a mid-round lockdown also for the bodies CrewSwap spawned or released this
+  round (`CS.absent`), so an offline player's bot that dies after a lockdown still dies for good.
 - **Respawn keeps the corpse.** `RespawnManager.RespawnCharacters` despawns each client's current
   body. Outside Permadeath, a prefix first detaches a client from a dead *borrowed* body, so the
   corpse stays in the world (with its items) instead of being despawned.
@@ -204,15 +210,28 @@ respected, because a client that was already in free-cam counts as "up" in vanil
 ## Disconnect and rejoin
 
 - **Disconnect.** LuaCs's `client.disconnected` fires as a prefix on vanilla's disconnect, while
-  `client.Character` is still set. CrewSwap records the client as the body's last controller and
-  releases it. Because the client no longer owns a body, vanilla never marks it disconnected, so the
-  body reverts to a working bot instead of freezing and being killed after `KillDisconnectedTime`.
-  It also stops "disconnect to dodge death".
+  `client.Character` is still set. CrewSwap stamps the owner's `seenAt`, tracks the leaver's home
+  body (and any home body they were driving) in `CS.absent` for the wallet stash, records the
+  client as the body's last controller and releases it. Because the client no longer owns a body,
+  vanilla never marks it disconnected, so the body reverts to a working bot instead of freezing
+  and being killed after `KillDisconnectedTime`. It also stops "disconnect to dodge death".
 - **Rejoin.** A postfix on `GameServer.OnInitializationComplete` queues the client (LuaCs's
   `client.connected` reports the last connected client, which can be the wrong one when two join
   together). A `think` poll waits until the client is in game, synced and the round is not ending,
   then applies `placement.rejoinTarget`: the character they last played if protect is off and it is
-  Free, otherwise their own home body if it is Free for them.
+  Free; otherwise `placement.homeReturnTarget`, their own living home body (a released home or an
+  offline bot), **even when it is unconscious** (vanilla also gives an owner control of an
+  incapacitated body; it only refuses a dead one, `GameServer.cs:437-466`).
+  - If another player drives that body, it is taken back from them: they are released, moved into
+    their own home if it is Free for them, and told so (with a hint to pick a Free crew member when
+    they are left with no character). Not while they are in a conversation or are an active
+    traitor, which would break the dialogue or the mission; the owner waits instead.
+  - The poll **retries** (for up to `JOIN_WINDOW = 180` s) while the owner still has a living home
+    and no body. Vanilla never respawns a player whose home is alive (`RespawnManager.cs:34-38`), so
+    giving up would leave them spectating for the whole round.
+  - **During a lockdown** (`CS.lockdown` without `CS.active`) the poll still runs, but only does a
+    plain home return: a raw `SetClientCharacter` into the client's own undriven living home, with
+    no registry write, no adoption and no eviction.
 - **New players** spawn through vanilla. Until they have spawned once they have no CCD, and switch
   requests are refused with `nohome`.
 
@@ -233,12 +252,12 @@ and `crewswap.endguard` rows describe:
 | `CampaignMode.End` | prefix/postfix `crewswap.endguard` | Raise the keep-dead guard and **stage** a snapshot of every bot wallet. |
 | (inside `End`) | prefix `crewswap.keepdead` on `CrewManager.RemoveCharacterInfo` | While the guard is up, skip vanilla's removal of a dead non-home crew member and record it in `CS.keptDead`. |
 | `MultiPlayerCampaign.End` | postfix `crewswap.gameover` | Correct `GameOver` on save-and-quit (below). |
-| `SavePlayers` | prefix `crewswap.restore` | **Restore** (below), then the pre-save hooks: keep-dead decisions for the bodies `SavePlayers` will drop, and the pre-save integrity check. |
-| `SavePlayers` | postfix `crewswap.restore.post` | Put kept crew back in the roster, revive them, run the post-save integrity check. |
+| `SavePlayers` | prefix `crewswap.restore` | **Restore** (below), then the pre-save hooks: offline characters' old corpses and wallet stash (`offline.lua`), keep-dead decisions for the bodies `SavePlayers` will drop, and the pre-save integrity check. |
+| `SavePlayers` | postfix `crewswap.restore.post` | Restore stashed offline wallets and clear `StartItemsGiven` where needed (`offline.lua`), put kept crew back in the roster, revive them, run the post-save integrity check. |
 | `MultiPlayerCampaign.Save` | prefix/postfix | Mint ids for new crew, write `<CrewSwap>`, write the mirror. |
 | `CharacterInfo.Save` | postfix | Write `crewswap_*` attributes on each `<Character>`. |
 | `SaveUtil.SaveGame` | prefixes | Commit staged wallets into records; block the write if a check failed. |
-| `GameServer.EndGame` | postfixes | Revive kept crew on an unsaved end; reload the last good save if a write was blocked. |
+| `GameServer.EndGame` | postfixes | Clear offline characters' round flags on an unsaved end; revive kept crew on an unsaved end; reload the last good save if a write was blocked. |
 
 ### The restore
 
@@ -308,6 +327,100 @@ The `GameServer.EndGame` postfix revives kept crew on the `unsaved` path (no ski
 vanilla only penalizes deaths when the round saves) unless a save was just blocked (the campaign is
 about to be reloaded anyway), then drops the staged wallets, so bot wallets revert together with
 the player characters' CCD wallets.
+
+## Offline players' characters
+
+From the next round on, vanilla spawns no character for a player whose client is not connected:
+their CCD just sits in the save. With the `offlinebots` toggle on (the default), `server/offline.lua`
+spawns each of them as an AI bot instead.
+
+### Who spawns
+
+`OB.roundStart()` runs first in `presence.lua`'s `roundStart` handler. It builds one fact per CCD
+(`OB.facts`) and lets the pure `core/offline.plan` decide. A CCD is skipped, with its reason in the
+console, when its owner is connected (`online`, not logged), it has no info, the info is discarded,
+permanently dead or has no job, the CCD is waiting for the respawn shuttle
+(`ChosenNewBotViaShuttle`), the character already has a living body, or the info is also in the
+`CrewManager` roster (logged as a warning: it is a store mix-up). The rest are sorted most recently
+seen first (`seenAt`, falling back to `lastAt` for records saved before `seenAt` existed, then sid,
+then id) and capped at `MaxPlayers` minus the connected clients, since vanilla never deletes CCDs and
+a public server would otherwise spawn every past visitor. Nothing spawns unless `CS.active` and the
+toggle are both on.
+
+### The spawn
+
+`OB.spawnOne` mirrors vanilla's own player spawn (`GameServer.cs:3074-3117`) and mid-round respawn
+(`RespawnManager.cs:495-650`) minus `SetOwnerClient`:
+
+1. `info.TeamID = Team1` (before `Character.Create`, whose constructor copies it), a spawn point
+   for the job on the main sub (or an outpost spawn point when the crew starts in the outpost,
+   `CrewManager.cs:354-357`), and a cleared cause of death unless permanently dead.
+2. `Character.Create(info, pos, name, 0, false, true)`: not a remote player, with AI, so the body
+   is a plain bot with no owner.
+3. Saved inventory when the CCD has item data, otherwise job items; then health, orders, wallet,
+   salary, ID card tags and talents.
+4. **`cd.HasSpawned = true` last.** From here on `SavePlayers` refreshes the CCD from this body.
+5. The body is recorded in `CS.absent[info.ID]`.
+
+On any error the body goes into the remove queue and `HasSpawned` stays false: the character simply
+is not in this round, as in vanilla. If the info turns out to be in the roster, or no longer has a
+CCD, after the spawn, the body is removed and the mod switches itself off with
+`CS.fail('offline spawn put <name> in the bot roster')`.
+
+The info is **never** added to the `CrewManager` roster (no `AddCharacterInfo`, no
+`InitializeCharacter`). An undriven body with `HasSpawned` set and its owner absent is exactly the
+state vanilla already saves for a player who left mid-round while their body lived on
+(`MultiPlayerCampaign.SavePlayers`' absent branch, `MultiPlayerCampaign.cs:303-325`): alive, the
+CCD is refreshed from the body; dead, vanilla applies the death penalty and resets the CCD. Nothing
+new is persisted, so the campaign stays vanilla-loadable, and the integrity check sees the
+character in the CCD store only, where it always was.
+
+### Who may take one
+
+An offline bot is a home (`G.homeOf` returns the absent owner) driven by nobody, so the ordinary
+toggle rules apply unchanged: protect on hides it from everyone else; protect off makes it Free in
+the `shared` pool, and in the `own` pool only for an admin-assigned owner.
+
+### Around the save
+
+Vanilla's absent branch was written for a leaver's body, and a few of its side effects would be
+wrong for a character that played a whole round as a bot. CrewSwap's save hooks
+(`CS.onSavePlayersPre` / `CS.onSavePlayersPost`) handle them; each logs and falls back to vanilla's
+own outcome on an error instead of blocking the save:
+
+- **Old corpses.** The branch takes the *first* non-husk body with the CCD's info
+  (`MultiPlayerCampaign.cs:308`). If an offline bot died, its owner rejoined, was respawned (the
+  corpse was not their `c.Character`, so `RespawnManager.cs:369` left it) and then left again, the
+  corpse would come first and the living character would be penalized and reset. The pre-save hook
+  despawns such corpses (as `CampaignMode.End` does before a normal save, `CampaignMode.cs:957-962`;
+  save-and-quit saves mid-round and does not).
+- **Money.** On a death, `Reset()` nulls `WalletData` (`CharacterCampaignData.cs:142-147`). The
+  pre-save hook saves the dead body's wallet (`Wallet:Save()`) from the Lua reference held in
+  `CS.absent`, and the post-save hook puts it back when vanilla reset it, so an offline character
+  keeps its money like a connected player's does. Not in Permadeath, and not after a disconnect
+  death.
+- **`StartItemsGiven`.** Vanilla spawns saved items when `HasItemData || StartItemsGiven` and throws
+  on missing item data (`GameServer.cs:3090-3098`, `CharacterCampaignData.cs:163-166`). The
+  post-save hook clears `StartItemsGiven` on an offline owner's CCD that has no item data, so their
+  next spawn gets job items instead of an exception.
+
+### Unsaved round ends
+
+`SavePlayers` is what clears every CCD's `HasSpawned`. A round that ends without a save (a vote, a
+crew-down failure, an admin end without saving) leaves it set, and a death's `CauseOfDeath` with it;
+if the campaign then carries on from memory, the next `SavePlayers` would penalize and reset an
+absent owner who never played that round (`MultiPlayerCampaign.cs:317-323`). The
+`crewswap.offline.endgame` postfix on `GameServer.EndGame` clears both on every absent owner's CCD
+when `wasSaved` is false, and the round-start pass clears any that are still left. Both run whenever
+`CS.campaignOk` holds, lockdowns included.
+
+### Known limits
+
+- A player who was connected at round start but left before they ever spawned that round gets no
+  bot until the next round.
+- Clients see an offline bot as an ordinary crew row; there is no "away" label.
+- After a server Lua reload mid-round, `CS.absent` is empty, so that round's offline deaths fall
+  back to vanilla (money lost, logged).
 
 ## After the round
 

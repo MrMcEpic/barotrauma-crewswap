@@ -89,6 +89,11 @@ call `CS.fail`.
   campaign that is not an `AICharacter` with a `HumanAIController` is a `CS.fail`. The `hasAi` prefix
   on `Character.Create` could fail open (a Lua error in a prefix lets the original run), so the
   result is checked rather than trusted.
+- **Offline-bot roster check.** After spawning an offline player's character as a bot,
+  `OB.spawnOne` checks that its info still has a CCD and is not in the `CrewManager` roster. If it
+  is, the body is removed and the mod calls `CS.fail('offline spawn put <name> in the bot
+  roster')`, before the save could file the character as a bot. Further offline spawns that round
+  stop at once.
 - **Live crew list.** On the first campaign round, `G.checkLiveList()` converts
   `CrewManager:GetCharacterInfos(true)` and checks every element is a `CharacterInfo`. The selftests
   run before any campaign is loaded, so this is the first proof that the real list converts.
@@ -156,6 +161,10 @@ start and after every campaign load, and reports:
 The snapshot also records **stale** sids: records whose character was already gone at the snapshot
 (fired or permanently dead in an earlier round). Records are kept for the session, so stale sids
 are not reported as `unknown` forever after.
+
+An offline player's character playing as a bot needs no special case: it stays in its CCD and never
+enters the roster, so it is in the `ccd` store at the snapshot and at both checks. Were it ever to
+show up in the roster as well, that is reported as `duplicate <sid>` like any other.
 
 ### Legitimate changes
 

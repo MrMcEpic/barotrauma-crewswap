@@ -3,6 +3,55 @@
 All notable changes to CrewSwap are listed here. Versions follow the `modversion` of the content
 package.
 
+## Unreleased
+
+### Features
+
+- **Offline players' characters play as AI bots.** From the next round on, vanilla spawns no
+  character for a player who isn't connected; their character just sits in the save. CrewSwap now
+  spawns each offline player's own character as an AI bot at every round start. It works through
+  the round like any other bot, and the player gets it back when they rejoin: mid-round they take
+  over the living bot, even if it's unconscious, and at the next round start they spawn as it as
+  usual. See [Offline players](guide/playing.md#offline-players).
+- **`!crewswap offlinebots on|off`**: a new admin setting, on by default, saved in `config.txt` as
+  `offlinebots=` and shown in `!crewswap status` (`Offline players: AI bots` or `not spawned`). It
+  takes effect at the next round start; bots already in a round stay until it ends. A `config.txt`
+  written by 0.9.0 has no `offlinebots` line and reads as on.
+- **Who may take an offline player's bot** follows home protection: with protection on (the
+  default) nobody else can; with protection off it is Free like any other bot, and in the `own`
+  pool only for a player an admin made its owner.
+- **A cap:** at most `MaxPlayers` minus the connected players spawn, most recently connected
+  first, so a public server doesn't spawn every past visitor. Skipped characters are listed in the
+  server console with the reason (`over the cap`, `permanently dead`, `discarded`, ...).
+- **Rejoining players get their own character back**, also when it is unconscious. If another
+  player is playing it they are moved to their own character and told why. CrewSwap doesn't pull
+  anyone out of a conversation or out of an active traitor's body; it waits and keeps trying for
+  up to 3 minutes. During a lockdown a returning player still gets their own undriven character
+  back.
+
+### Fixes and safety
+
+- An offline player's character that dies keeps its money, as a connected player's does (vanilla
+  would wipe the wallet). Skills take vanilla's usual death penalty. In Permadeath the death is
+  permanent, including after a mid-round lockdown.
+- A round that ends without saving clears offline players' `HasSpawned` and cause of death, so the
+  next save doesn't penalize a character that never played that round.
+- `StartItemsGiven` is cleared on an offline player's character that has no saved items, so their
+  next vanilla spawn gets job items instead of failing.
+- An old corpse of an absent player's character is despawned before the save, so the save keeps
+  the living body.
+- A player's home body lookup now prefers a living body over an older corpse of the same character.
+- The save never files an offline player's character as a bot: if a spawn ever put one in the bot
+  roster, the body is removed and CrewSwap switches itself off. The integrity check needs no change
+  (the character stays in its own CCD).
+- Two new self-test checks, `offline-patches` and `offline-api` (25 in all), and one new patch
+  (37 in all).
+
+### Testing status
+
+Offline bots are covered by unit tests (378 in all) only so far. The spawn, the save hooks and the
+rejoin hand-back have **not** yet run on a real dedicated server or with real players.
+
 ## 0.9.0 (beta)
 
 First public release.

@@ -4,6 +4,37 @@ All notable changes to CrewSwap are listed here. Versions follow the `modversion
 package. The full, more detailed changelog lives in the
 [documentation](https://mrmcepic.github.io/barotrauma-crewswap/book/changelog.html).
 
+## [Unreleased]
+
+### Added
+
+- **Offline players' characters play as AI bots.** From the next round on, vanilla spawns no
+  character for a player who isn't connected. CrewSwap now spawns each offline player's own
+  character as an AI bot at every round start, and the player gets it back when they rejoin
+  (mid-round they take over the living bot, even if it's unconscious; at the next round start they
+  spawn as it as usual). The save still files it as that player's character, exactly as vanilla
+  files a player who left mid-round, so the campaign stays vanilla-loadable.
+- New admin setting `!crewswap offlinebots on|off` (on by default, saved in `config.txt`, shown in
+  `!crewswap status`). It takes effect at the next round start. A `config.txt` from 0.9.0 reads as
+  on.
+- Whether other players can take an offline player's bot follows home protection and the pool
+  rules, exactly as for any player's own character.
+- At most `MaxPlayers` minus the connected players spawn, most recently connected first.
+- A rejoining player takes their own character back from another player who is playing it (not
+  mid-conversation or while that player is the active traitor).
+
+### Changed
+
+- An offline player's character that dies keeps its money (outside Permadeath). In Permadeath its
+  death is permanent, also after a mid-round lockdown.
+- A round that ends without saving clears offline players' round flags, so the next save doesn't
+  penalize a character that never played that round.
+
+### Testing status
+
+Offline bots are covered by unit tests only so far; they have not yet run on a real dedicated
+server or with real players.
+
 ## [0.9.0] - beta
 
 First public release.

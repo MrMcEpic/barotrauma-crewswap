@@ -6,7 +6,7 @@ behaviours that shaped how they are written.
 
 Every server patch is installed through `P.patch(id, class, method, types, fn, when)` in
 `server/patch.lua`; the id is the first column below. "Before" is a prefix, "After" a postfix.
-All 36 server patches are installed at load. Patches are never removed, so every callback is gated on mod state: most on `CS.active`; the
+All 37 server patches are installed at load. Patches are never removed, so every callback is gated on mod state: most on `CS.active`; the
 identity layer on `CS.campaignOk` (and the XML constructor / `MultiPlayerCampaign.Load` postfixes
 not at all, because they run before activity is known); the round-end restore on
 `CS.active or CS.lockdown`, so a lockdown save still gets the vanilla shape; and the
@@ -16,7 +16,8 @@ context, the game-over postfix on a restore that already ran). The end-round pre
 (`crewswap.endround`) sets `CS.roundEnding` ungated and uses the restore's `CS.active or
 CS.lockdown` gate only for the home snapshot. The wallet commit (`crewswap.wallets.save`) is gated
 on the save's own flags (`isSavingOnLoading`, `CS.blockSave`), with activity checked inside the
-wallet snapshot. Don't "fix" these gates to `CS.active`: the differences are what keep saves safe. Cleanup callbacks that only lower flags or clear per-round state (`crewswap.endguard.post`,
+wallet snapshot. The offline-bots unsaved-end postfix (`crewswap.offline.endgame`) is gated on
+`CS.campaignOk`, so it also runs in a lockdown round. Don't "fix" these gates to `CS.active`: the differences are what keep saves safe. Cleanup callbacks that only lower flags or clear per-round state (`crewswap.endguard.post`,
 `crewswap.endgame`, `crewswap.crewdown.post`, and the safety revert/load postfixes) are
 deliberately ungated, so state never sticks after a lockdown.
 
@@ -54,6 +55,7 @@ deliberately ungated, so state never sticks after a lockdown.
 | `crewswap.restore` | `Barotrauma.MultiPlayerCampaign.SavePlayers` | Before | The restore, then keep-dead decisions and the pre-save integrity check. |
 | `crewswap.restore.post` | same | After | Put kept crew back, revive them, post-save integrity check. |
 | `crewswap.endgame` | `Barotrauma.Networking.GameServer.EndGame` | After | On an unsaved end, revive kept crew without a penalty and drop staged wallets. |
+| `crewswap.offline.endgame` | same | After | On an unsaved end (`wasSaved == false`), clear `HasSpawned` and a non-permanent `CauseOfDeath` on every absent owner's CCD, so the next `SavePlayers` does not penalize a character that never played; forget `CS.absent`. |
 | `crewswap.wallets.save` | `Barotrauma.SaveUtil.SaveGame(CampaignDataPath, Boolean)` | Before | Commit staged wallets into records for a save that is really written. |
 | `crewswap.wallets.init` | `Barotrauma.CrewManager.InitRound` | After | Restore bot wallets at round start. |
 
@@ -107,11 +109,11 @@ classes with `CreateStatic` (`Timing`, `CoroutineManager`, `ConversationAction`,
 
 | Event | Used for |
 |---|---|
-| `roundStart` | Active recompute, notices, spawn audit, live-list check, placement, state broadcast, integrity snapshot, per-round resets (server); control tracker reset (client). |
+| `roundStart` | Active recompute, notices, spawn audit, live-list check, offline bots, placement, state broadcast, integrity snapshot, per-round resets (server); control tracker reset (client). |
 | `roundEnd` | Client only: forget crew-list rows. Not used on the server, because LuaCs also fires it on `GameSession.LoadPreviousSave`. |
 | `think` | Join poll, hello watchdog, death and crew-down safety nets (server); control-change detection and row rebuilds (client). |
 | `chatMessage` | `!crewswap` commands; returning `true` swallows the message. |
-| `client.disconnected` | Release the body; forget the client's hello state. |
+| `client.disconnected` | Stamp the owner's `seenAt` and track their home body for the offline wallet stash; release the body; forget the client's hello state. |
 | `character.created` | Respawn AI audit; bot wallet restore for bodies created outside `InitRound`. |
 | `character.death` | Broadcast state when a crew member dies. |
 
@@ -127,7 +129,9 @@ Server Lua must register some types before use, and a few private members are op
 - `MakePropertyAccessible(MultiPlayerCampaign, 'GameOver')`: it has a private setter.
 - Selftests also register `Barotrauma.CrewManager`, `Barotrauma.CampaignMode`,
   `Barotrauma.CharacterCampaignData`, `Barotrauma.Wallet` and `Barotrauma.Networking.IReadMessage`
-  to probe their members.
+  to probe their members, and `offline-api` registers `Barotrauma.Character`,
+  `Barotrauma.CharacterInfo`, `Barotrauma.WayPoint`, `Barotrauma.Level`,
+  `Barotrauma.Networking.ServerSettings` and `Barotrauma.EntitySpawner` for the offline-bot spawn.
 - Enum tables come from `LuaUserData.CreateEnumTable` for `Barotrauma.MultiPlayerCampaign+NetFlags`,
   `Barotrauma.Networking.RespawnMode`, `GameServer+TryStartGameResult` and `Barotrauma.CharacterType`.
 
@@ -218,6 +222,13 @@ A tiny method that the JIT inlines into its caller is not patched at that call s
 this with `CrewManager.RemoveCharacterInfo` inside `SavePlayers`, and works around it by deciding in
 the `SavePlayers` prefix and repairing in its postfix (see
 [Lifecycle](lifecycle.md#kept-dead-crew-and-revival)).
+
+### `Option<T>` values
+
+Vanilla's `Option<T>` (for example `CharacterInfo.LastRewardDistribution`, an `Option<int>`) is
+expected to reach Lua as either a plain value or nil. The offline-bot spawn applies the salary only
+when it reads a number, and otherwise leaves the wallet's default, so a different conversion costs
+a salary setting rather than an error.
 
 ### Other things to know
 

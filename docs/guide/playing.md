@@ -82,7 +82,9 @@ can't take theirs. Bots are fair game.
 **Home protection off:** while you're playing someone else, your own character is Free for
 the others, and theirs are Free for you. A player who leaves mid-round leaves their body as a
 bot, and with protection off others can take it for the rest of that round. From the next
-round, characters of players who are offline don't spawn at all (vanilla behaviour).
+round, an offline player's character still plays as a bot (unless the admin has turned
+`offlinebots` off; see [Offline players](#offline-players)), and with protection off it is Free
+like any other bot.
 
 **Pool `shared`** (the default): any Free crew member can be taken, apart from protected homes.
 
@@ -159,10 +161,42 @@ With Permadeath on (and Ironman off):
   a while. This also means disconnecting is no escape from a fight.
 - **Rejoining:**
   - with protection **off**: you go back into the character you last played, if it's still Free
-  - otherwise: you go back into your own character, if it's Free
-  - This happens as soon as you have finished loading into the round (CrewSwap waits up to
-    3 minutes, and never moves anyone while the round is ending). If it doesn't, click a Free
-    row to switch.
+  - otherwise: you get **your own character** back, as long as it's alive, even if it's
+    unconscious. If another player is playing it, they're moved to their own character and told
+    `[CrewSwap] <your name> is back and has taken their character back.` (with
+    `You have no character now: pick a Free crew member from the crew list.` added when their own
+    character isn't Free). CrewSwap doesn't pull anyone out mid-conversation or while they're the
+    active traitor; it waits and tries again.
+  - This happens as soon as you have finished loading into the round (CrewSwap keeps trying for
+    up to 3 minutes, and never moves anyone while the round is ending). If it doesn't, click a
+    Free row to switch.
+  - If your own character died while you were away, the usual vanilla respawn rules apply.
+
+## Offline players
+
+By default, a player who isn't connected doesn't vanish from the crew. At the start of every
+round, **each offline player's own character spawns as an AI bot** and works like any other bot
+for the whole round. The server admin can turn this off with `!crewswap offlinebots off` (see
+[Admin commands](admin.md#crewswap-offlinebots-onoff)); `!crewswap status` shows the setting.
+
+- **It's still their character.** The save keeps it as that player's own character, exactly as
+  vanilla saves a player who left mid-round. When they come back mid-round they get it back as
+  described under [Rejoining](#joining-leaving-and-rejoining). When they're connected at the
+  next round start, it spawns for them as normal.
+- **Who else can take it** follows home protection: with protection **on** (the default) nobody
+  else can, so it stays a bot. With protection **off** it is Free like any other bot, except that
+  in `own` pool mode only a player an admin made its owner with `!crewswap owner` can take it.
+- **Deaths count as usual.** Outside Permadeath, an offline player's character that dies comes
+  back next round with vanilla's usual death penalty, and keeps its money. In
+  Permadeath its death is permanent, just like anyone else's. (Admins who don't want that can turn
+  `offlinebots` off.)
+- **Not every offline character spawns.** At most the server's maximum player count minus the
+  players currently connected spawn, most recently connected first. A character that is
+  permanently dead, has been replaced by a new character, or is a new hire still waiting for the
+  respawn shuttle never spawns this way.
+- **Offline bots don't count as players** for vanilla's crew-down check: if every connected
+  player is down, the round still ends as usual (after the
+  [2-minute window](#everyone-is-down) when there's a Free crew member to switch into).
 
 ## Round start
 

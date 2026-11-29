@@ -15,6 +15,7 @@ console. When something looks wrong, check the **server console** first.
 | `CrewSwap is off in Ironman campaigns.` | [Ironman](#ironman) |
 | `WARNING: built for LuaCs ...` (console) | [Different LuaCs build](#different-luacs-build) |
 | Clicking rows does nothing | [Clicks do nothing](#clicking-a-row-does-nothing) |
+| An offline player's character isn't in the round, or `offline: ...` lines (console) | [Offline character didn't spawn](#an-offline-players-character-didnt-spawn) |
 
 ## CrewSwap is off for this game version
 
@@ -109,6 +110,9 @@ CrewSwap does this when it finds something it can't safely work around. Common r
 - `non-AI body for <player>` (or `non-AI body (respawn) for <character>`): a player's body
   spawned, or respawned, without the AI it needs.
 - `the crew list cannot be read: ...`: the first campaign round couldn't read the crew roster.
+- `offline spawn put <name> in the bot roster`: spawning an offline player's character as a bot
+  went wrong in a way that could have saved it as a bot. CrewSwap removed the body again before
+  switching itself off, so the save stays vanilla.
 - Other start-up checks, for example `could not raise SaveUtil.MaxBackupCount to 20`,
   `MultiPlayerCampaign.GameOver is not accessible` or
   ``ImmutableHashSet`1 could not be registered``: the game or LuaCs build has changed. Treat
@@ -287,6 +291,28 @@ The server is always the one that decides whether a switch is allowed.
 If everyone is down but Free crew are left, CrewSwap holds the round open for up to 2 minutes
 so someone can switch in. Watch chat for the countdown. See [Playing](playing.md#everyone-is-down).
 
+## An offline player's character didn't spawn
+
+With `offlinebots` on (see [Admin commands](admin.md#crewswap-offlinebots-onoff)), every round
+start prints `[CrewSwap] offline: ...` lines in the server console:
+
+| Console line | Meaning |
+|---|---|
+| `offline: <name> is offline: spawned as an AI bot` | It worked. |
+| `offline: not spawning <name>: permanently dead` | The character died in Permadeath. |
+| `offline: not spawning <name>: discarded` | The player has replaced it with a new character. |
+| `offline: not spawning <name>: no job` | The character has no job. |
+| `offline: not spawning <name>: waiting for the shuttle` | A new hire still waiting for the respawn shuttle. Vanilla brings it in. |
+| `offline: not spawning <name>: has a body` | The character is already in the world. |
+| `offline: not spawning <name>: over the cap (<n>)` | More offline characters than free player slots. Only `MaxPlayers` minus the connected players spawn, most recently connected first. Raise `MaxPlayers`, or accept it; nothing is deleted. |
+| `offline: offline bots are off: no offline characters spawn` | The `offlinebots` setting is off. |
+| `offline: CrewSwap is inactive (locked down or switched off by a FAIL): offline characters not spawned` | CrewSwap isn't running this round. See the `FAIL:` or integrity lines above it and `!crewswap status`. |
+| `offline: WARNING: <name> is both a player character and in the bot roster: not spawned` | The save holds this character twice. Run `!crewswap check` before the next save and [report it](#reporting-a-problem). |
+| `offline: could not spawn <name>: <error>` | The spawn failed and was rolled back. The character simply isn't in this round, as in vanilla. Please report the error. |
+
+A player who was connected at round start but left before they ever spawned that round gets no
+bot until the next round.
+
 ## Reporting a problem
 
 Please open an issue on
@@ -294,7 +320,7 @@ Please open an issue on
 
 - the CrewSwap version, the game version and the LuaCs build (from the
   `[CrewSwap] running on game ...` console line)
-- the respawn mode, and the pool and protect settings (`!crewswap status`)
+- the respawn mode, and the pool, protect and offlinebots settings (`!crewswap status`)
 - every `[CrewSwap]` line from the server console around the problem
 - from players, the `[CrewSwap]` lines from their F3 console
 - what you did and what you expected

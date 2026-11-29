@@ -86,7 +86,7 @@ Two things to keep in mind:
    `CrewSwap/`).
 3. Make sure the package is enabled for the server (see [Server installation](guide/server-install.md)).
 4. Start the server and check the console for `[CrewSwap] server loaded build <BUILD>`,
-   `patches installed: 36/36` (or the current total) and no `FAIL` lines.
+   `patches installed: 37/37` (or the current total) and no `FAIL` lines.
 5. Optionally enable the [in-game selftest](architecture/testing.md#in-game-selftest).
 
 Use a throwaway campaign for testing anything save-related, and keep a copy of the server's

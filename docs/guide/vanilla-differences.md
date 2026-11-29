@@ -38,8 +38,15 @@ differences below only show up once players start moving between characters, or 
   if it's Free, instead of always in their own character.
 - **Disconnecting hands the body back to the AI** right away. Vanilla leaves a disconnected
   player's body frozen, then kills it after a timeout. With CrewSwap the character keeps working.
-- **Rejoining** puts you back in the character you last played (protection off) or your own
-  character, if Free. Vanilla returns you only to a body you still control.
+- **Rejoining** puts you back in the character you last played (protection off, if it's Free)
+  or your own character. Vanilla returns you only to a body you still control. You get your own
+  character back even when it is unconscious, and a player who was playing it is moved to their
+  own character.
+- **Offline players' characters play as AI bots** (the `offlinebots` setting, on by default).
+  Vanilla spawns no character for a player who isn't connected. CrewSwap spawns each offline
+  player's own character as an AI bot at round start, and gives it back when they rejoin. The save
+  files it exactly as vanilla files a player who left mid-round. At most `MaxPlayers` minus the
+  connected players spawn. See [Offline players](playing.md#offline-players).
 - **New players can switch only after their first spawn** in the campaign.
 
 ## Death
@@ -68,8 +75,8 @@ differences below only show up once players start moving between characters, or 
 ## Permadeath
 
 - **Every crew death is permanent**, including the death of a player's own character that the
-  AI was running while its owner played someone else. Vanilla only applies permanent death
-  through the player driving the body.
+  AI was running while its owner played someone else or was offline. Vanilla only applies
+  permanent death through the player driving the body.
 - **A permanently dead player's character's wallet goes to the campaign bank** at the moment of
   death.
 - **A player whose own character is permanently dead** makes the next crew member they take
@@ -86,6 +93,11 @@ differences below only show up once players start moving between characters, or 
   settings with the campaign.
 - **Bots' money follows the save.** A round that ends without saving gives bots back their last
   saved wallets, as it does for players' characters.
+- **An offline player's character keeps its money when it dies** (outside Permadeath), as a
+  connected player's character does. Vanilla would wipe the wallet of a player's character that
+  died while its owner was away.
+- **A round that ends without saving clears offline players' round flags**, so the next save
+  doesn't treat their characters as having died or played that round.
 - **Mission pay goes to the character each player is playing** when the round ends.
   - On **save-and-quit** it goes to the players' own characters instead, because they're
     restored before the pay is handed out on that path.
