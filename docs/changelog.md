@@ -3,7 +3,12 @@
 All notable changes to CrewSwap are listed here. Versions follow the `modversion` of the content
 package.
 
-## Unreleased
+## 0.10.0 (beta)
+
+**Game version.** This release targets Barotrauma **1.13.5.x** with the last LuaCs build of the old
+repository (`c6e8829`). Barotrauma **1.15** (the DLC Companion Update) and the new LuaCs plugin are
+**not supported yet**: on 1.15 CrewSwap switches itself off and the campaign runs as vanilla. A
+1.15 port is next.
 
 ### Changed
 
