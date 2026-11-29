@@ -4,7 +4,7 @@ All notable changes to CrewSwap are listed here. Versions follow the `modversion
 package. The full, more detailed changelog lives in the
 [documentation](https://mrmcepic.github.io/barotrauma-crewswap/book/changelog.html).
 
-## [Unreleased]
+## [0.11.0] - beta
 
 **Game version.** CrewSwap now targets Barotrauma **1.15.33.x** (the DLC Companion Update) with
 the **LuaCsForBarotrauma** plugin (Workshop 2559634234, tested with 1.0.121). Game 1.13.5 and the
