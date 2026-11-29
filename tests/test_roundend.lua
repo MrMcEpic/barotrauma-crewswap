@@ -88,6 +88,11 @@ local function world()
   _G.Networking = { Start = function() return {} end, Send = function() end, Receive = function() end }
   local reg = registry.new()
   _G.CS = { active = true, lockdown = false, reg = reg, failed = {}, pending = {} }
+  -- safety.lua's save poison (tested in test_safety), as roundend's wallet commit sees it
+  function CS.poisonSave(p)
+    p.filePath = tostring(p.filePath) .. '.crewswap-blocked.exe'
+    CS.blockSave, CS.saveBlocked, CS.lastSaveBlocked = true, true, true
+  end
   _G.CauseOfDeathType = { Damage = 0, Disconnected = 4 }
   function CS.fail(r) CS.failed[#CS.failed + 1] = r; CS.active = false; CS.lockdown = true end
   function CS.sidOfInfo(info)
@@ -174,9 +179,14 @@ return {
     local r, s, g, c = W.patches['crewswap.endround'], W.patches['crewswap.restore'],
       W.patches['crewswap.gameover'], W.patches['crewswap.crewset']
     t.eq(r.class, 'Barotrauma.GameSession'); t.eq(r.method, 'EndRound'); t.eq(r.when, 'B')
+    t.eq(table.concat(r.types, ','), 'System.String,Barotrauma.CampaignMode+TransitionType,'
+      .. 'System.Nullable`1[Barotrauma.TraitorManager+TraitorResults],System.Boolean,System.Boolean')
     t.eq(s.class, 'Barotrauma.MultiPlayerCampaign'); t.eq(s.method, 'SavePlayers'); t.eq(s.when, 'B')
+    t.eq(type(s.types), 'table'); t.eq(#s.types, 0)
+    t.eq(#W.patches['crewswap.restore.post'].types, 0)
     t.eq(g.method, 'End'); t.eq(g.types[1], 'Barotrauma.CampaignMode+TransitionType'); t.eq(g.when, 'A')
     t.eq(c.class, 'Barotrauma.GameSession'); t.eq(c.method, 'GetSessionCrewCharacters'); t.eq(c.when, 'A')
+    t.eq(table.concat(c.types, ','), 'Barotrauma.CharacterType')
     t.ok(W.accessible['Barotrauma.MultiPlayerCampaign.GameOver'], 'GameOver made accessible')
     t.eq(#CS.failed, 0)
   end,
@@ -351,9 +361,9 @@ return {
     t.eq(e.types[1], 'Barotrauma.CampaignMode+TransitionType'); t.eq(ep.when, 'A')
     t.eq(g.class, 'Barotrauma.Networking.GameServer'); t.eq(g.method, 'EndGame'); t.eq(g.types, nil); t.eq(g.when, 'A')
     local s, i = W.patches['crewswap.wallets.save'], W.patches['crewswap.wallets.init']
-    t.eq(s.class, 'Barotrauma.SaveUtil'); t.eq(s.types[1], 'Barotrauma.CampaignDataPath'); t.eq(s.types[2], 'System.Boolean')
+    t.eq(s.class, 'Barotrauma.GameSession'); t.eq(s.method, 'Save'); t.eq(table.concat(s.types, ','), 'System.String,System.Boolean')
     t.eq(s.when, 'B')
-    t.eq(i.class, 'Barotrauma.CrewManager'); t.eq(i.method, 'InitRound'); t.eq(i.when, 'A')
+    t.eq(i.class, 'Barotrauma.CrewManager'); t.eq(i.method, 'InitRound'); t.eq(i.when, 'A'); t.eq(#i.types, 0)
     t.eq(#CS.failed, 0)
   end,
   ['keep guard: only a dead non-home roster member, only while the guard is up'] = function(t)
@@ -568,9 +578,11 @@ return {
     -- at the save itself: the write is prevented
     world(); w = crew(); full(w.b1); full(w.b2)
     w.b1.Wallet = setmetatable({}, { __index = function() error('wallet broke') end })
-    local p = { isSavingOnLoading = false }
+    local p = { filePath = 'temp/gamesession.xml', isSavingOnLoading = false }
     quiet(W.patches['crewswap.wallets.save'].fn, nil, p)
-    t.eq(p.PreventExecution, true); t.eq(CS.blockSave, true); t.eq(CS.saveBlocked, true)
+    t.eq(p.PreventExecution, nil, 'never PreventExecution on GameSession.Save')
+    t.eq(p.filePath, 'temp/gamesession.xml.crewswap-blocked.exe')
+    t.eq(CS.blockSave, true); t.eq(CS.saveBlocked, true); t.eq(CS.lastSaveBlocked, true)
   end,
   ['a blocked save stops the unsaved revive whichever EndGame postfix runs first'] = function(t)
     world(); local w = crew()

@@ -175,7 +175,8 @@ return {
   ['death patches: Kill pre/post, respawn detach, RetainXP, takeover'] = function(t)
     world()
     local pre, post = W.patches['crewswap.kill.pre'], W.patches['crewswap.kill.post']
-    t.eq(pre.class, 'Barotrauma.Character'); t.eq(pre.method, 'KillProjSpecific'); t.eq(pre.types, nil); t.eq(pre.when, 'B')
+    t.eq(pre.class, 'Barotrauma.Character'); t.eq(pre.method, 'KillProjSpecific'); t.eq(pre.when, 'B')
+    t.eq(table.concat(pre.types, ','), 'Barotrauma.CauseOfDeathType,Barotrauma.Affliction,System.Boolean'); t.eq(table.concat(post.types, ','), 'Barotrauma.CauseOfDeathType,Barotrauma.Affliction,System.Boolean')
     t.eq(post.method, 'KillProjSpecific'); t.eq(post.when, 'A')
     local r = W.patches['crewswap.respawn.detach']
     t.eq(r.class, 'Barotrauma.Networking.RespawnManager'); t.eq(r.method, 'RespawnCharacters')
@@ -183,10 +184,12 @@ return {
     local xs, xg = W.patches['crewswap.retainxp.save'], W.patches['crewswap.retainxp.get']
     t.eq(xs.class, 'Barotrauma.MultiPlayerCampaign'); t.eq(xs.method, 'SaveExperiencePoints'); t.eq(xs.when, 'B')
     t.eq(xg.method, 'GetSavedExperiencePoints'); t.eq(xg.when, 'B')
+    t.eq(table.concat(xs.types, ','), 'Barotrauma.Networking.Client'); t.eq(table.concat(xg.types, ','), 'Barotrauma.Networking.Client')
     local tk, tp = W.patches['crewswap.takeover'], W.patches['crewswap.takeover.post']
     t.eq(tk.class, 'Barotrauma.Networking.GameServer'); t.eq(tk.method, 'ReadTakeOverBotMessage')
     t.eq(tk.types, nil, 'IReadMessage is an interface: no type list'); t.eq(tk.when, 'B')
     t.eq(tp.class, 'Barotrauma.Networking.Client'); t.eq(tp.method, 'TryTakeOverBot'); t.eq(tp.when, 'A')
+    t.eq(table.concat(tp.types, ','), 'Barotrauma.Character')
     t.eq(#CS.failed, 0)
   end,
   ['kill (Permadeath): an undriven player home dies for good, its wallet is banked'] = function(t)

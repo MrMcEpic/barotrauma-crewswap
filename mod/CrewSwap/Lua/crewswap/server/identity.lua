@@ -95,8 +95,13 @@ local function mirrorPath()
 end
 
 -- One odd info (no head, no job prefab) must not stop the others from matching: '' never matches.
+-- ActualJob: Job is JobOverride ?? ActualJob (CharacterInfo.cs:409-460) and CharacterInfo.Save
+-- writes ActualJob, so the key stays the same while a temporary override is on.
 local function keyOf(ci)
-  local okJ, job = pcall(function() return ci.Job and tostring(ci.Job.Prefab.Identifier) or '' end)
+  local okJ, job = pcall(function()
+    local j = ci.ActualJob or ci.Job
+    return j and tostring(j.Prefab.Identifier) or ''
+  end)
   local okH, h = pcall(function() return tostring(ci:GetIdentifierUsingOriginalName()) end)
   return { sessionId = ci.ID, on = tostring(ci.OriginalName or ''),
            h = okH and h or '', job = okJ and job or '' }
@@ -175,7 +180,10 @@ M.bindMissing = bindMissing
 -- ---------- patches ----------
 
 -- Write the sid and the record onto the <Character> element vanilla just built.
-P.patch('crewswap.ci.save', 'Barotrauma.CharacterInfo', 'Save', { 'System.Xml.Linq.XElement' },
+-- CharacterInfo.Save(XElement parent, bool includeInventoryData, bool includeHealthData,
+-- bool includeOrderData) returns that element (CharacterInfo.cs:1747).
+P.patch('crewswap.ci.save', 'Barotrauma.CharacterInfo', 'Save',
+  { 'System.Xml.Linq.XElement', 'System.Boolean', 'System.Boolean', 'System.Boolean' },
   guard('ci.save', function(info, p)
     if not CS.campaignOk then return end   -- also during a lockdown: existing data must survive
     local sid = CS.reg:sidOf(info.ID)
@@ -188,8 +196,16 @@ P.patch('crewswap.ci.save', 'Barotrauma.CharacterInfo', 'Save', { 'System.Xml.Li
 
 -- Read them back whenever an info is built from XML. Not gated on CS.active: it runs
 -- during campaign load, before activity is known.
-P.patch('crewswap.ci.ctorxml', 'Barotrauma.CharacterInfo', '.ctor',
-  { 'Barotrauma.ContentXElement', 'Barotrauma.Identifier' },
+-- CharacterInfo(ContentXElement infoElement, (Identifier, Identifier) humanPrefabIds = default)
+-- (CharacterInfo.cs:942). It must be typed: untyped, LuaCs would pick the 7-parameter creation
+-- constructor (:816). The ValueTuple is tried in both spellings the plugin's resolver accepts;
+-- the ci-ctor-tuple selftest reports which one it was.
+M.CTOR_SIGS = {
+  { 'Barotrauma.ContentXElement', 'System.ValueTuple`2[Barotrauma.Identifier,Barotrauma.Identifier]' },
+  { 'Barotrauma.ContentXElement',
+    'System.ValueTuple`2[[Barotrauma.Identifier, BarotraumaCore],[Barotrauma.Identifier, BarotraumaCore]]' },
+}
+P.patchFirst('crewswap.ci.ctorxml', 'Barotrauma.CharacterInfo', '.ctor', M.CTOR_SIGS,
   guard('ci.ctor', function(info, p)
     local cx = p['infoElement']
     if cx == nil then return end
@@ -241,6 +257,9 @@ P.patch('crewswap.mpc.load', 'Barotrauma.MultiPlayerCampaign', 'Load', { 'System
 P.patch('crewswap.mpc.save.pre', 'Barotrauma.MultiPlayerCampaign', 'Save',
   { 'System.Xml.Linq.XElement', 'System.Boolean' },
   guard('mpc.save.pre', function(campaign, p)
+    -- A blocked save (safety.lua) writes nothing, so it mints and prunes nothing either: the
+    -- revert reloads the last good save, as when the old gate skipped SaveGame entirely.
+    if CS.saveBlocked and not p['isSavingOnLoading'] then return end
     CS.recomputeActive(campaign)
     if not CS.campaignOk then return end
     -- A lockdown still writes back every id and record held; only minting waits for CS.active.
@@ -267,6 +286,9 @@ P.patch('crewswap.mpc.save.post', 'Barotrauma.MultiPlayerCampaign', 'Save',
   { 'System.Xml.Linq.XElement', 'System.Boolean' },
   guard('mpc.save.post', function(campaign, p)
     if not CS.campaignOk then return end
+    -- A blocked save (safety.lua) makes MultiPlayerCampaign.Save throw, so this never runs for
+    -- it; if it ever did, the mirror must not get state the .save never got.
+    if CS.saveBlocked and not p['isSavingOnLoading'] then return end
     local mode = p['element']:Element(XName.Get('MultiPlayerCampaign'))
     if mode == nil then log('no MultiPlayerCampaign element in the save'); return end
     local cs = XElement(XName.Get('CrewSwap'))
@@ -316,7 +338,7 @@ selftest.add('ci-save-attr', function()
   CS.reg:record(SELFTEST_SID).lastAt = 1700000000
   local wasOk = CS.campaignOk
   CS.campaignOk = true
-  local ok, el = pcall(function() return info:Save(XElement(XName.Get('x'))) end)
+  local ok, el = pcall(function() return info:Save(XElement(XName.Get('x')), false, false, false) end)
   CS.campaignOk = wasOk
   CS.reg.bySession[info.ID] = nil
   CS.reg.chars[SELFTEST_SID] = nil
@@ -325,6 +347,15 @@ selftest.add('ci-save-attr', function()
   if el:GetAttributeString(registry.ID_ATTR, '') ~= SELFTEST_SID then return false, 'no crewswap_id on ' .. tostring(el) end
   if el:GetAttributeString('crewswap_lastat', '') ~= '1700000000' then return false, 'no crewswap_lastat' end
   saved = el
+  return true
+end)
+
+-- Proves the typed XML constructor patch resolved (and with which tuple spelling) and fires.
+selftest.add('ci-ctor-tuple', function()
+  if P.errors['crewswap.ci.ctorxml'] ~= nil then return false, P.errors['crewswap.ci.ctorxml'] end
+  local i = P.picked and P.picked['crewswap.ci.ctorxml']
+  if i == nil then return false, 'no signature recorded' end
+  print('[CrewSwap] ci-ctor-tuple: resolved with signature ' .. i .. ' (' .. M.CTOR_SIGS[i][2] .. ')')
   return true
 end)
 

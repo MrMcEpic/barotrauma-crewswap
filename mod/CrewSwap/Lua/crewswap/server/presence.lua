@@ -66,6 +66,7 @@ end))
 
 -- ---------- joining ----------
 
+-- GameServer.OnInitializationComplete(NetworkConnection, string clientName) (GameServer.cs:302).
 P.patch('crewswap.join', 'Barotrauma.Networking.GameServer', 'OnInitializationComplete',
   { 'Barotrauma.Networking.NetworkConnection', 'System.String' },
   safe('join', function(instance, p)
@@ -110,7 +111,7 @@ end
 
 -- One attempt to put a rejoiner in a body. → true when done (drop the entry), false to retry.
 -- Retry while a living home exists, or vanilla leaves them with no body all round
--- (it never respawns a player whose home lives, RespawnManager.cs:34-38).
+-- (it never respawns a player whose home lives, server RespawnManager.cs:30-35).
 local function tryRejoin(c, first)
   if not first and c.Character ~= nil then return true end   -- a body some other way
   if not CS.active then

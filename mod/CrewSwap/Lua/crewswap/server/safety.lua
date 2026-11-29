@@ -1,8 +1,9 @@
 -- Safety net. Vanilla's rolling save backups are raised to 20. Every crew member is
 -- snapshotted at round start; the integrity check runs after the pre-save restore and again after
--- vanilla SavePlayers. On a failure the disk write is prevented (SaveUtil.SaveGame prefix), the
--- campaign is reloaded from the last good save in the GameServer.EndGame postfix, and switching
--- and new rounds stay off until an admin runs `!crewswap check`.
+-- vanilla SavePlayers. On a failure the disk write is prevented (GameSession.Save and
+-- MultiPlayerCampaign.Save prefixes, below), the campaign is reloaded from the last good save in
+-- the GameServer.EndGame postfix, and switching and new rounds stay off until an admin runs
+-- `!crewswap check`.
 if not SERVER then return end
 local integrity = require('crewswap.core.integrity')
 local P = require('crewswap.server.patch')
@@ -60,11 +61,15 @@ end
 
 -- ---------- backups ----------
 
+-- SaveUtil is out of reach of sandboxed Lua; CrewSwap's start-up gate already requires the
+-- sandbox off, so a failure here means something else changed.
 S.backupsSet = pcall(function()
   LuaUserData.RegisterType('Barotrauma.SaveUtil')
   LuaUserData.CreateStatic('Barotrauma.SaveUtil').MaxBackupCount = 20
 end)
-if not S.backupsSet then CS.fail('could not raise SaveUtil.MaxBackupCount to 20') end
+if not S.backupsSet then
+  CS.fail('could not raise SaveUtil.MaxBackupCount to 20 (is DisableLuaSandbox=true on the server?)')
+end
 
 -- ---------- the check ----------
 
@@ -174,7 +179,7 @@ end))
 -- ---------- legitimate removals ----------
 
 -- Every crew death in Permadeath is permanent (driven or not: vanilla drops a dead bot at End).
-P.patch('crewswap.safety.kill', 'Barotrauma.Character', 'KillProjSpecific', nil, safe('kill', function(ch, p)
+P.patch('crewswap.safety.kill', 'Barotrauma.Character', 'KillProjSpecific', P.SIG.kill, safe('kill', function(ch, p)
   if not CS.active or not G.isPermadeath() then return end
   if p['causeOfDeath'] == CauseOfDeathType.Disconnected then return end
   if ch.Info ~= nil and G.isCrew(ch) then CS.noteLegit('permadead', ch.Info.ID) end
@@ -188,7 +193,8 @@ P.patch('crewswap.safety.fire', 'Barotrauma.CrewManager', 'FireCharacter', { 'Ba
   end), Hook.HookMethodType.Before)
 
 -- Vanilla "create new character" (Talents tab, MidRound) and TryTakeOverBot drop the client's CCD.
-P.patch('crewswap.safety.discard', 'Barotrauma.MultiPlayerCampaign', 'DiscardClientCharacterData', nil,
+P.patch('crewswap.safety.discard', 'Barotrauma.MultiPlayerCampaign', 'DiscardClientCharacterData',
+  { 'Barotrauma.Networking.Client' },
   safe('discard', function(campaign, p)
     if not CS.active then return end
     local client = p['client']
@@ -209,27 +215,116 @@ end
 
 -- ---------- block the write ----------
 
+-- LuaCs refuses patches on Barotrauma.SaveUtil, so the gate sits one level down. SaveUtil.SaveGame
+-- (SaveUtil.cs:172-245) backs the old save up, then calls GameSession.Save inside a try/catch that
+-- returns before anything reaches the .save. A Lua error can't abort it (LuaCs catches every
+-- patch error), so a blocked save makes vanilla throw instead, twice over:
+--  1. MultiPlayerCampaign.Save gets a nil element: its first line throws, before it writes
+--     <save>_CharacterData.xml (server MPC.cs:1656-1731) and before the mirror postfix runs.
+--  2. GameSession.Save's path ends in .exe, which SaveSafe refuses with an exception
+--     (GameSession.cs:1934, SafeIO.cs:20-23, 107-114), so no gamesession.xml is written either.
+-- SaveGame logs "Error saving gamesession" to the console and to players, and returns. Never
+-- PreventExecution on GameSession.Save: SaveGame would go on and compress an incomplete save.
+S.BLOCKED_SUFFIX = '.crewswap-blocked.exe'
+
+-- Called from a GameSession.Save prefix (here or roundend's wallet commit), in either order.
+function CS.poisonSave(p)
+  local path = tostring(p['filePath'])
+  if path:sub(-#S.BLOCKED_SUFFIX) ~= S.BLOCKED_SUFFIX then p['filePath'] = path .. S.BLOCKED_SUFFIX end
+  CS.blockSave, CS.saveBlocked, CS.lastSaveBlocked = true, true, true
+  pcall(log, 'INTEGRITY: save blocked, nothing was written (vanilla will log "Error saving gamesession")')
+end
+
 -- The save-on-load (isSavingOnLoading) only re-writes what was just loaded: never blocked.
-P.patch('crewswap.safety.save', 'Barotrauma.SaveUtil', 'SaveGame', { 'Barotrauma.CampaignDataPath', 'System.Boolean' },
-  function(_, p)
-    if not p['isSavingOnLoading'] then CS.lastSaveBlocked = CS.blockSave == true end
-    if CS.blockSave and not p['isSavingOnLoading'] then
+P.patch('crewswap.safety.save', 'Barotrauma.GameSession', 'Save', P.SIG.gameSessionSave, function(_, p)
+  local ok, err = pcall(function()
+    if p['isSavingOnLoading'] then return end
+    CS.lastSaveBlocked = CS.blockSave == true
+    if CS.blockSave then CS.poisonSave(p) end
+  end)
+  if not ok then pcall(log, 'save gate error: ' .. tostring(err)) end
+end, Hook.HookMethodType.Before)
+
+-- Runs inside GameSession.Save, after both of its prefixes have decided. If the nil write were
+-- ever refused or ignored, skipping MultiPlayerCampaign.Save still writes nothing: the .exe path
+-- (layer 2) then makes SaveSafe throw. The nil only reaches vanilla through the plugin's
+-- ParameterTable (it stores the null and casts it back into the argument, LuaPatcherService.cs
+-- :95-98 and :645-672), so the boot probe below checks that on this plugin build as well.
+P.patch('crewswap.safety.campaignsave', 'Barotrauma.MultiPlayerCampaign', 'Save',
+  { 'System.Xml.Linq.XElement', 'System.Boolean' }, function(_, p)
+  local ok, err = pcall(function()
+    if not CS.saveBlocked or p['isSavingOnLoading'] then return end
+    local okNil, errNil = pcall(function() p['element'] = nil end)
+    if okNil and p['element'] ~= nil then okNil, errNil = false, 'the write was ignored' end
+    if not okNil then
       p.PreventExecution = true
-      CS.saveBlocked = true
-      pcall(log, 'INTEGRITY: save blocked, nothing was written')
+      pcall(log, 'campaign save gate: nil element refused (' .. tostring(errNil) .. '), skipping MultiPlayerCampaign.Save')
     end
+  end)
+  if not ok then
+    p.PreventExecution = true
+    pcall(log, 'campaign save gate error: ' .. tostring(err) .. ', skipping MultiPlayerCampaign.Save')
+  end
+end, Hook.HookMethodType.Before)
+
+-- Boot probe for the gate's first layer: a prefix that sets a reference-type argument to nil
+-- must make the original method receive null. PriceInfo.HasSoldDefined(XElement) (PriceInfo.cs
+-- :204-205) is false for null and true for <p sold="..."/>, and only the client's debug console
+-- calls it (DebugConsole.ShowSoldItems.cs:147), so the server never runs this patch otherwise.
+-- It catches a plugin build that drops the nil, skips it on write-back, or fails the cast (the
+-- plugin then logs the error and runs the method with the original argument).
+local probeArmed = false
+P.patch('crewswap.safety.nilprobe', 'Barotrauma.PriceInfo', 'HasSoldDefined', { 'System.Xml.Linq.XElement' },
+  function(_, p)
+    if not probeArmed then return end
+    probeArmed = false
+    p['element'] = nil
   end, Hook.HookMethodType.Before)
+
+-- Returns true, or false and why.
+function S.probeNilArg()
+  if P.errors['crewswap.safety.nilprobe'] ~= nil then
+    return false, 'crewswap.safety.nilprobe: ' .. P.errors['crewswap.safety.nilprobe']
+  end
+  local ok, res = pcall(function()
+    LuaUserData.RegisterType('Barotrauma.PriceInfo')
+    local PI = LuaUserData.CreateStatic('Barotrauma.PriceInfo')
+    local el = XDocument.Parse('<p sold="true"/>').Root
+    probeArmed = false
+    local control = PI.HasSoldDefined(el)
+    if control ~= true then return 'the unpatched call returned ' .. tostring(control) end
+    probeArmed = true
+    local got = PI.HasSoldDefined(el)
+    probeArmed = false
+    if got ~= false then return 'a prefix set a by-ref XElement argument to nil, but the method still received the element' end
+    return true
+  end)
+  probeArmed = false
+  if not ok then return false, 'probe error: ' .. tostring(res) end
+  if res ~= true then return false, res end
+  return true
+end
+
+do
+  local okProbe, why = S.probeNilArg()
+  S.nilProbe = okProbe and 'ok' or why
+  if not okProbe then
+    CS.fail('this LuaCs build does not pass a nil argument from a prefix to the game (' .. tostring(why)
+      .. '); the save gate would not hold <save>_CharacterData.xml back')
+  end
+end
 
 -- ---------- revert ----------
 
 -- Memory already holds what SavePlayers did to it (folded CCDs, deleted inventories), so reload
--- the last good save the way vanilla's failed-round branch does (MPC.cs:438-443).
+-- the last good save the way vanilla's failed-round branch does (server MPC.cs:455-458).
+-- SaveGame returned before it reset GameSession.DataPath, which is the same path anyway.
 P.patch('crewswap.safety.revert', 'Barotrauma.Networking.GameServer', 'EndGame', nil, safe('revert', function()
   local blocked = CS.saveBlocked
   CS.saveBlocked, CS.blockSave = false, false
   if not blocked then return end
   -- Lock BEFORE the reload: on the server LoadCampaign starts the next round itself
-  -- (GameSession ctor -> LoadNewLevel -> LoadInitialLevel -> TryStartGame, server MPC.cs:166-171)
+  -- (GameSession ctor -> LoadNewLevel -> LoadInitialLevel -> TryStartGame, server MPC.cs:177-182)
   -- before it returns, so a lock set afterwards never reaches the lobby refusal. The load prefix
   -- below still lifts the lockdown for the load, so its save-on-load writes the ids.
   lock(S.ALARM)
@@ -284,7 +379,7 @@ function S.holdsLobby()
 end
 
 -- Non-void: the result is returned from Lua; otherwise a bare return keeps vanilla.
-P.patch('crewswap.safety.lobby', 'Barotrauma.Networking.GameServer', 'TryStartGame', nil, function(_, p)
+P.patch('crewswap.safety.lobby', 'Barotrauma.Networking.GameServer', 'TryStartGame', {}, function(_, p)
   if not S.holdsLobby() then return end
   p.PreventExecution = true
   pcall(log, 'round start refused: integrity lockdown')
@@ -297,10 +392,35 @@ end, Hook.HookMethodType.Before)
 local ST = require('crewswap.server.selftest')
 ST.add('safety-patches', function()
   for _, id in ipairs({ 'crewswap.safety.kill', 'crewswap.safety.fire', 'crewswap.safety.discard', 'crewswap.safety.save',
-                        'crewswap.safety.revert', 'crewswap.safety.load.pre', 'crewswap.safety.load',
-                        'crewswap.safety.lobby' }) do
+                        'crewswap.safety.campaignsave', 'crewswap.safety.nilprobe', 'crewswap.safety.revert',
+                        'crewswap.safety.load.pre', 'crewswap.safety.load', 'crewswap.safety.lobby' }) do
     if P.errors[id] ~= nil then return false, id .. ': ' .. P.errors[id] end
   end
+  return true
+end)
+-- The gate's three prefixes resolved, and on this server's real paths vanilla's own write check
+-- (what SaveSafe asks, SafeIO.cs:49-75) accepts the normal temp save and refuses the blocked one.
+ST.add('safety-savegate', function()
+  for _, id in ipairs({ 'crewswap.safety.save', 'crewswap.safety.campaignsave', 'crewswap.wallets.save' }) do
+    if P.errors[id] ~= nil then return false, id .. ': ' .. P.errors[id] end
+  end
+  if type(CS.poisonSave) ~= 'function' then return false, 'CS.poisonSave is missing' end
+  local gs = LuaUserData.RegisterType('Barotrauma.GameSession')
+  if not LuaUserData.HasMember(gs, 'Save') then return false, 'GameSession has no Save' end
+  LuaUserData.RegisterType('Barotrauma.IO.Validation')
+  local V = LuaUserData.CreateStatic('Barotrauma.IO.Validation')
+  local path = LuaUserData.CreateStatic('Barotrauma.SaveUtil').TempPath .. '/gamesession.xml'
+  if V.CanWrite(path, false) ~= true then return false, 'vanilla refuses the normal save path ' .. path end
+  if V.CanWrite(path .. S.BLOCKED_SUFFIX, false) ~= false then
+    return false, 'vanilla would write the blocked path ' .. path .. S.BLOCKED_SUFFIX
+  end
+  return true
+end)
+-- The gate's first layer on this plugin build: re-runs the boot probe (a nil written to a
+-- reference-type argument reaches the game as null).
+ST.add('safety-nilarg', function()
+  local ok, why = S.probeNilArg()
+  if not ok then return false, why end
   return true
 end)
 ST.add('safety-backups', function()

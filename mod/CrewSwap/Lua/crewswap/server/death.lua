@@ -100,7 +100,7 @@ local function applyEffects(ch, ctx)
   end
 end
 
-P.patch('crewswap.kill.pre', 'Barotrauma.Character', 'KillProjSpecific', nil, safe('kill.pre', function(ch, p)
+P.patch('crewswap.kill.pre', 'Barotrauma.Character', 'KillProjSpecific', P.SIG.kill, safe('kill.pre', function(ch, p)
   if not CS.active or not G.isCrew(ch) then return end
   local driver = G.controllerOf(ch)
   if driver == nil then return end
@@ -109,7 +109,7 @@ P.patch('crewswap.kill.pre', 'Barotrauma.Character', 'KillProjSpecific', nil, sa
   driver.Character = nil   -- hides the driver from all three vanilla lookups
 end), Hook.HookMethodType.Before)
 
-P.patch('crewswap.kill.post', 'Barotrauma.Character', 'KillProjSpecific', nil, safe('kill.post', function(ch, p)
+P.patch('crewswap.kill.post', 'Barotrauma.Character', 'KillProjSpecific', P.SIG.kill, safe('kill.post', function(ch, p)
   local ctx = CS.deathCtx[ch.ID]
   if ctx == nil then
     local ok, err = pcall(undrivenPermadeath, ch, p and p['causeOfDeath'])
@@ -165,12 +165,12 @@ P.patch('crewswap.respawn.detach', 'Barotrauma.Networking.RespawnManager', 'Resp
 
 -- The talent would hand the XP of whatever body a client last drove to their home. The death
 -- call site is already hidden by the kill redirect; this covers the round-end one too.
-P.patch('crewswap.retainxp.save', 'Barotrauma.MultiPlayerCampaign', 'SaveExperiencePoints', nil, function(_, p)
+P.patch('crewswap.retainxp.save', 'Barotrauma.MultiPlayerCampaign', 'SaveExperiencePoints', { 'Barotrauma.Networking.Client' }, function(_, p)
   if CS.active then p.PreventExecution = true end
 end, Hook.HookMethodType.Before)
 
 -- int return: the number is returned from Lua (a bare return keeps vanilla).
-P.patch('crewswap.retainxp.get', 'Barotrauma.MultiPlayerCampaign', 'GetSavedExperiencePoints', nil, function(_, p)
+P.patch('crewswap.retainxp.get', 'Barotrauma.MultiPlayerCampaign', 'GetSavedExperiencePoints', { 'Barotrauma.Networking.Client' }, function(_, p)
   if CS.active then
     p.PreventExecution = true
     return 0
@@ -226,7 +226,7 @@ P.patch('crewswap.takeover', 'Barotrauma.Networking.GameServer', 'ReadTakeOverBo
 end, Hook.HookMethodType.Before)
 
 -- Vanilla took a bot over (the fall-through path): that body is now the client's home.
-P.patch('crewswap.takeover.post', 'Barotrauma.Networking.Client', 'TryTakeOverBot', nil,
+P.patch('crewswap.takeover.post', 'Barotrauma.Networking.Client', 'TryTakeOverBot', { 'Barotrauma.Character' },
   safe('takeover.post', function(client, p)
     if not CS.active or p.OriginalReturnValue ~= true then return end
     local ch = p['botCharacter']

@@ -161,4 +161,40 @@ return {
     quiet(M.bindMissing, { W.roster[1] }, false)
     t.eq(CS.reg.chars.sB1.wbal, 999)
   end,
+  ['identity: a blocked save writes no mirror and mints nothing'] = function(t)
+    world()
+    CS.active, CS.lockdown = true, false
+    CS.campaignObjId = 7; CS.campaignGuid = 'g'
+    CS.saveBlocked = true
+    saveCampaign()
+    t.eq(W.files['/saves/Multiplayer/c_CrewSwap.xml'], nil, 'no mirror for a save that never reached the disk')
+    t.eq(CS.reg:sidOf(12), nil, 'no id minted for a save that is not written')
+    CS.saveBlocked = false
+    saveCampaign()
+    t.ok(W.files['/saves/Multiplayer/c_CrewSwap.xml'] ~= nil, 'the next real save writes it')
+  end,
+  ['identity: ci.save and the XML constructor are patched with their 1.15 signatures'] = function(t)
+    local M = world()
+    t.eq(table.concat(W.patches['crewswap.ci.save'].types, ','),
+      'System.Xml.Linq.XElement,System.Boolean,System.Boolean,System.Boolean')
+    local c = W.patches['crewswap.ci.ctorxml']
+    t.eq(c.method, '.ctor'); t.eq(c.when, 'A'); t.eq(#c.types, 2)
+    t.eq(c.types[1], 'Barotrauma.ContentXElement')
+    t.ok(c.types[2]:find('^System%.ValueTuple`2%['), c.types[2])
+    t.eq(#M.CTOR_SIGS, 2)
+    for _, sig in ipairs(M.CTOR_SIGS) do t.eq(#sig, 2); t.ok(sig[2]:find('Barotrauma.Identifier', 1, true)) end
+  end,
+  ['identity: the mirror keys a crew member on ActualJob, not a temporary job override'] = function(t)
+    local M = world()
+    CS.active, CS.lockdown = true, false
+    CS.campaignObjId = 7; CS.campaignGuid = 'g'
+    local b = W.roster[1]
+    b.ActualJob = { Prefab = { Identifier = 'medic' } }
+    b.Job = { Prefab = { Identifier = 'outpostdweller' } }
+    W.roster[2].Job = { Prefab = { Identifier = 'engineer' } }   -- no ActualJob: Job is used
+    saveCampaign()
+    local _, entries = M.readMirror('/saves/Multiplayer/c_CrewSwap.xml')
+    t.eq(entries[CS.reg:sidOf(11)].job, 'medic')
+    t.eq(entries[CS.reg:sidOf(12)].job, 'engineer')
+  end,
 }

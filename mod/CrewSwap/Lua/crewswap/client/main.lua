@@ -145,7 +145,17 @@ function CSC.rebuildRow(cm, c)
   if row == nil then return false end
   local idx = cm.crewList.Content:GetChildIndex(row)
   cm:RemoveCharacterFromCrewList(c)
-  cm:AddCharacter(c)
+  -- AddCharacter(Character, bool changeItemTeams = false, bool createNetworkEvent = false)
+  -- (CrewManager.cs:211): the defaults, passed explicitly; if the binder ever refuses that, the
+  -- one-argument form still rebuilds the row (it was just removed).
+  local ok3, err3 = pcall(function() cm:AddCharacter(c, false, false) end)
+  if not ok3 then
+    if not CSC.addFallbackLogged then
+      CSC.addFallbackLogged = true
+      log('AddCharacter(c, false, false) failed, using AddCharacter(c): ' .. tostring(err3))
+    end
+    cm:AddCharacter(c)
+  end
   local nrow = rowOf(cm, c)
   if nrow ~= nil then nrow.RectTransform:RepositionChildInHierarchy(idx) end
   return true
@@ -281,8 +291,9 @@ Networking.Receive('crewswap.denied', safe('denied', function(msg)
 end))
 
 -- Probe-install the patches; a failure means this client can't run the UI, which the hello reports.
-local function probe(id, class, method, fn, when)
-  local ok, err = pcall(Hook.Patch, id, class, method, fn, when)
+-- Types are always named: untyped, the LuaCs plugin would pick the widest overload silently.
+local function probe(id, class, method, types, fn, when)
+  local ok, err = pcall(function() Hook.Patch(id, class, method, types, fn, when) end)
   if not ok then
     CSC.probesOk = false
     log('patch ' .. id .. ' failed: ' .. tostring(err))
@@ -297,13 +308,16 @@ if not okField then
   log('crewList access failed: ' .. tostring(fieldErr))
 end
 
-probe('crewswap.click', 'Barotrauma.CrewManager', 'CharacterClicked', function(cm, p)
+-- CrewManager.CharacterClicked(GUIComponent, object) (client CrewManager.cs:592)
+local CLICK_SIG = { 'Barotrauma.GUIComponent', 'System.Object' }
+probe('crewswap.click', 'Barotrauma.CrewManager', 'CharacterClicked', CLICK_SIG, function(cm, p)
   local ok, r = pcall(CSC.onClick, cm, p)
   if not ok then log('click error: ' .. tostring(r)); return end
   if r then return true end
 end, Hook.HookMethodType.Before)
 
-probe('crewswap.row', 'Barotrauma.CrewManager', 'AddCharacterToCrewList', function(cm, p)
+-- CrewManager.AddCharacterToCrewList(Character) (client CrewManager.cs:331)
+probe('crewswap.row', 'Barotrauma.CrewManager', 'AddCharacterToCrewList', { 'Barotrauma.Character' }, function(cm, p)
   local ok, err = pcall(CSC.onRowAdded, cm, p)
   if not ok then log('row error: ' .. tostring(err)) end
 end, Hook.HookMethodType.After)

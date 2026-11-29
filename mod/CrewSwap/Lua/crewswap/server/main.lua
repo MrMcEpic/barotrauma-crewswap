@@ -28,36 +28,83 @@ Hook.Add('roundStart', 'crewswap.failnotice', function()
   pcall(function() Game.SendMessage(require('crewswap.core.commands').FAIL_NOTICE, ChatMessageType.Server) end)
 end)
 
--- Version gate: read the real game version and LuaCs commit. Needs unsandboxed server Lua (CSActive).
--- A wrong game version switches the mod off; a different LuaCs commit only warns.
-local function readVersions()
+-- Start-up gate. Needs unsandboxed server Lua (CSActive, set by the LuaCsForBarotrauma
+-- plugin from its DisableLuaSandbox setting), which is checked first and has its own message.
+-- A wrong game version or an enabled DLC switches the mod off; another LuaCs version only warns.
+local LUACS_PACKAGE = 'LuaCsForBarotrauma'
+
+-- CLR arrays arrive as tables; anything else iterable is walked with for-in.
+local function toArray(x)
+  if type(x) == 'table' then return x end
+  local out = {}
+  for v in x do out[#out + 1] = v end
+  return out
+end
+
+local function enabledPackages() return toArray(Game.GetEnabledContentPackages()) end
+
+local function readVersions(packages)
   LuaUserData.RegisterType('System.Version')
   local v = LuaUserData.CreateStatic('Barotrauma.GameMain').Version
-  -- An unreadable LuaCs revision is only a warning (compare reports it as 'unknown').
+  local luacs
+  for _, pkg in ipairs(packages) do
+    if pkg.Name == LUACS_PACKAGE then luacs = pkg.ModVersion end
+  end
+  -- AssemblyInfo is the game's own build info now (the plugin no longer replaces the game), so
+  -- its git revision is only logged.
   local okRev, rev = pcall(function()
     LuaUserData.RegisterType('AssemblyInfo')
     return LuaUserData.CreateStatic('AssemblyInfo').GitRevision
   end)
-  if not okRev then rev = nil end
-  return { game = v.Major .. '.' .. v.Minor .. '.' .. v.Build .. '.' .. v.Revision, luacs = tostring(rev or '') }
+  return { game = v.Major .. '.' .. v.Minor .. '.' .. v.Build .. '.' .. v.Revision,
+           luacs = tostring(luacs or ''), rev = okRev and tostring(rev) or '?' }
 end
 
-local function checkVersions()
-  if CSActive ~= true then return false, 'server Lua is sandboxed' end
-  local ok, found = pcall(readVersions)
-  if not ok then return false, 'version read failed: ' .. tostring(found) end
-  print('[CrewSwap] running on game ' .. found.game .. ', LuaCs ' .. found.luacs)
-  return version.compare(found, { game = build.EXPECT_GAME, luacs = build.EXPECT_LUACS })
+local function dlcDir()
+  local ok, d = pcall(function()
+    LuaUserData.RegisterType('Barotrauma.ContentPackage')
+    return LuaUserData.CreateStatic('Barotrauma.ContentPackage').DlcDir
+  end)
+  return ok and d or 'DLC'
 end
 
-local okVer, why, luacsWarning = checkVersions()
+local function versionOff(why)
+  return false, '[CrewSwap] OFF: version mismatch (' .. tostring(why) .. ')',
+    "[CrewSwap] CrewSwap is off until it's updated for this game version (" .. tostring(why) .. ').'
+end
+
+-- Returns ok, offConsole, offChat, warning.
+local function checkStart()
+  if CSActive ~= true then return false, version.SANDBOX_OFF, version.SANDBOX_CHAT end
+  local okPk, packages = pcall(enabledPackages)
+  if not okPk then
+    local why = 'cannot list the enabled content packages: ' .. tostring(packages)
+    return false, '[CrewSwap] OFF: ' .. why, '[CrewSwap] CrewSwap is off (' .. why .. ').'
+  end
+  local okRead, found = pcall(readVersions, packages)
+  if not okRead then return versionOff('version read failed: ' .. tostring(found)) end
+  print('[CrewSwap] running on game ' .. found.game .. ' (rev ' .. found.rev .. '), LuaCs '
+    .. (found.luacs ~= '' and found.luacs or 'unknown'))
+  CS.versions = found
+  local okVer, why, warn = version.compare(found, { game = build.EXPECT_GAME, luacs = build.EXPECT_LUACS })
+  if not okVer then return versionOff(why) end
+  local root = dlcDir()
+  for _, pkg in ipairs(packages) do
+    local okD, isDlc = pcall(version.isDlcPackage, pkg, root)
+    if not okD or isDlc then
+      return false, version.DLC_OFF .. ' (' .. tostring(pkg.Name) .. ')', version.DLC_CHAT, warn
+    end
+  end
+  return true, nil, nil, warn
+end
+
+local okStart, offConsole, offChat, luacsWarning = checkStart()
 if luacsWarning then print(luacsWarning) end
-if not okVer then
+if not okStart then
   CS.active = false
-  print('[CrewSwap] OFF: version mismatch (' .. tostring(why) .. ')')
+  print(offConsole)
   Hook.Add('roundStart', 'crewswap.versionoff', function()
-    Game.SendMessage("[CrewSwap] CrewSwap is off until it's updated for this game version (" .. tostring(why) .. ').',
-      ChatMessageType.Server)
+    Game.SendMessage(offChat, ChatMessageType.Server)
   end)
   return
 end

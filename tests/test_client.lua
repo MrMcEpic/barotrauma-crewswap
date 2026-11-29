@@ -38,7 +38,10 @@ local function crewManager()
     self.calls[#self.calls + 1] = 'remove'
   end
   -- Like the real AddCharacter: builds the row via AddCharacterToCrewList, so the postfix runs.
-  function cm:AddCharacter(c) self.calls[#self.calls + 1] = 'add'; W.addRow(c) end
+  function cm:AddCharacter(c, changeItemTeams, createNetworkEvent)
+    if W.addRejects3 and changeItemTeams ~= nil then error('no overload takes 3 arguments') end
+    self.calls[#self.calls + 1] = 'add'; self.addArgs = { changeItemTeams, createNetworkEvent }; W.addRow(c)
+  end
   function cm:DisableCommandUI() self.calls[#self.calls + 1] = 'disablecmd' end
   function cm:ResetCrewListOpenState() self.calls[#self.calls + 1] = 'resetopen' end
   function cm:AutoHideCrewList() self.calls[#self.calls + 1] = 'autohide' end
@@ -89,10 +92,11 @@ local function load(o)
   }
   _G.Hook = {
     HookMethodType = { Before = 'B', After = 'A' },
-    Patch = function(id, class, method, fn, when)
+    Patch = function(id, class, method, types, fn, when)
       W.order[#W.order + 1] = 'patch:' .. id
       if o.failPatch == id then error('method not found') end
-      W.patches[id] = { class = class, method = method, fn = fn, when = when }
+      assert(type(types) == 'table', 'client patch ' .. id .. ' must name its parameter types')
+      W.patches[id] = { class = class, method = method, types = types, fn = fn, when = when }
     end,
     Add = function(ev, id, fn) W.hooks[ev] = fn end,
   }
@@ -151,6 +155,8 @@ return {
    load()
    t.eq(W.patches['crewswap.click'].method, 'CharacterClicked'); t.eq(W.patches['crewswap.click'].when, 'B')
    t.eq(W.patches['crewswap.row'].method, 'AddCharacterToCrewList'); t.eq(W.patches['crewswap.row'].when, 'A')
+   t.eq(table.concat(W.patches['crewswap.click'].types, ','), 'Barotrauma.GUIComponent,System.Object')
+   t.eq(table.concat(W.patches['crewswap.row'].types, ','), 'Barotrauma.Character')
  end,
  ['client: a failed patch or field probe reports probes false in the hello'] = function(t)
    for _, o in ipairs({ { failPatch = 'crewswap.row' }, { failPatch = 'crewswap.click' }, { fieldFails = true } }) do
@@ -387,9 +393,22 @@ return {
    end
    W.hooks.think()
    t.eq(W.cm.calls[1], 'remove'); t.eq(W.cm.calls[2], 'add'); t.eq(repositioned, 1)
+   t.eq(W.cm.addArgs[1], false); t.eq(W.cm.addArgs[2], false)
    t.eq(CSC.builtPlayer[7], false)
    W.now = W.now + 1
    W.hooks.think()
    t.eq(#W.cm.calls, 2, 'no second rebuild')
+ end,
+ ['client: a rebuild falls back to one-argument AddCharacter, so the row is never lost'] = function(t)
+   load()
+   local bot = char(7, { IsPlayer = true })
+   W.addRow(bot)
+   bot.IsPlayer = false
+   W.addRejects3 = true
+   W.now = W.now + 1
+   W.hooks.think()
+   t.eq(W.cm.calls[1], 'remove'); t.eq(W.cm.calls[2], 'add')
+   t.eq(W.cm.addArgs[1], nil, 'the one-argument form was used')
+   t.ok(W.cm.crewList.Content:GetChildByUserData(bot) ~= nil, 'row rebuilt')
  end,
 }

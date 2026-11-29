@@ -21,12 +21,14 @@ local function world(opts)
   _G.Hook = { Add = function(ev, id, fn) W.hooks[ev .. '/' .. id] = fn end,
               Patch = function(id, cls, m, fn, when) W.patches[id] = { fn = fn, when = when } end,
               HookMethodType = { Before = 'B', After = 'A' } }
-  _G.LuaUserData = { RegisterType = function() end, CreateStatic = function() return { CreateDirectory = function() end } end }
+  _G.LuaUserData = { RegisterType = function(n) W.registered = W.registered or {}; W.registered[#W.registered + 1] = n end,
+                     CreateStatic = function(n) error('admin.lua must not reach game IO statics (' .. tostring(n) .. ')') end }
   _G.File = {
     Exists = function(p) return W.files[p] ~= nil end,
     Read = function(p) return W.files[p] end,
     Write = function(p, s) if W.failWrite then error('disk full') end W.files[p] = s end,
     Move = function(a, b) W.files[b] = W.files[a]; W.files[a] = nil end,
+    CreateDirectory = function(p) W.dirs = W.dirs or {}; W.dirs[#W.dirs + 1] = p; return true end,
   }
   _G.Game = { SaveFolder = '/save' }
   _G.CS = { active = true, reg = registry.new(), fail = function() end, recomputeActive = function() CS.active = true; return true end }
@@ -212,5 +214,11 @@ return {
     hire.fn(nil, { ReturnValue = false, client = client('A', 'a'), characterInfo = info })
     hire.fn(nil, { ReturnValue = true, client = nil, characterInfo = info })
     t.eq(CS.reg:sidOf(43), nil, 'no record minted')
+  end,
+  ['config save creates the folder with LuaCs File.CreateDirectory, no game IO types'] = function(t)
+    local A = world()
+    t.eq(A.save(), true)
+    t.eq(W.dirs and W.dirs[1], '/save/CrewSwap')
+    for _, n in ipairs(W.registered or {}) do t.ok(not n:find('Barotrauma.IO', 1, true), n) end
   end,
 }

@@ -36,10 +36,8 @@ end
 -- → ok. Written via a .tmp file and a move, like the mirror, so a crash never leaves half a file.
 function A.save()
   local ok, err = pcall(function()
-    pcall(function()
-      LuaUserData.RegisterType('Barotrauma.IO.Directory')
-      LuaUserData.CreateStatic('Barotrauma.IO.Directory').CreateDirectory(configDir())
-    end)
+    -- LuaCs' own File.CreateDirectory (the path guard keeps it inside the save folder).
+    pcall(function() File.CreateDirectory(configDir()) end)
     File.Write(configPath() .. '.tmp', commands.configEncode(CS.config.toggles))
     File.Move(configPath() .. '.tmp', configPath())
   end)
@@ -156,11 +154,13 @@ Hook.Add('chatMessage', 'crewswap.cmd', A.onChat)
 
 -- ---------- ownership by hiring ----------
 
--- Signature: CampaignMode.TryHireCharacter(Location, CharacterInfo, bool takeMoney, Client client, bool buyingNewCharacter).
+-- Signature: CampaignMode.TryHireCharacter(Location, CharacterInfo, bool takeMoney, Client client,
+-- bool buyingNewCharacter) (CampaignMode.cs:1308).
 -- Own-crew rule: only a hire made in own mode belongs to the hirer; anything hired before own mode
 -- was switched on is claimed by whoever plays it first (switch.lua). A Permadeath replacement
 -- character (buyingNewCharacter) becomes the buyer's home, not a hire.
-P.patch('crewswap.hire.owner', 'Barotrauma.CampaignMode', 'TryHireCharacter', nil, function(_, p)
+P.patch('crewswap.hire.owner', 'Barotrauma.CampaignMode', 'TryHireCharacter',
+  { 'Barotrauma.Location', 'Barotrauma.CharacterInfo', 'System.Boolean', 'Barotrauma.Networking.Client', 'System.Boolean' }, function(_, p)
   local ok, err = pcall(function()
     if not CS.active or p.ReturnValue ~= true or p['client'] == nil then return end
     if G.toggles().pool ~= 'own' or p['buyingNewCharacter'] == true then return end

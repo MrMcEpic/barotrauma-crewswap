@@ -44,4 +44,17 @@ return {
    local S = require('crewswap.server.selftest')
    t.eq(S.order[1], 'timing'); t.eq(S.order[2], 'enum-numbers'); t.eq(S.order[3], 'list-convert')
  end,
+ ['countNamed counts methods by name'] = function(t)
+   local S = fresh()
+   t.eq(S.countNamed({ { Name = 'EndGame' }, { Name = 'Update' }, { Name = 'EndGame' } }, 'EndGame'), 2)
+   t.eq(S.countNamed({}, 'EndGame'), 0)
+ end,
+ ['the port checks are registered'] = function(t)
+   package.loaded['crewswap.server.selftest'] = nil
+   local S = require('crewswap.server.selftest')
+   for _, name in ipairs({ 'version-gate', 'patch-zeroarg', 'patch-overloads', 'savefolder' }) do
+     t.ok(S.checks[name] ~= nil, name)
+   end
+   t.eq(table.concat(S.ZERO_ARG, ','), 'crewswap.safety.lobby,crewswap.restore,crewswap.restore.post,crewswap.wallets.init')
+ end,
 }

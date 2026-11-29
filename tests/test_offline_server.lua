@@ -17,7 +17,8 @@ local function body(info)
   end
   function ch:GiveIdCardTags(wp, net) self.calls[#self.calls + 1] = 'tags:' .. tostring(wp.name) .. ':' .. tostring(net) end
   function ch:LoadTalents() self.calls[#self.calls + 1] = 'talents' end
-  function ch:DespawnNow(net)
+  function ch:DespawnNow(net, force)
+    self.despawnArgs = { net, force }
     self.Removed = true
     W.despawned = W.despawned or {}
     W.despawned[#W.despawned + 1] = self
@@ -52,7 +53,10 @@ local function world(opts)
     if job ~= nil and W.noJobWp then return nil end
     return W.wp
   end }
-  _G.Level = { Loaded = opts.outpost and { ShouldSpawnCrewInsideOutpost = function() return true end } or nil }
+  _G.Level = { Loaded = opts.outpost and { ShouldSpawnCrewInsideOutpost = function(_, team, isInitial)
+    W.outpostArgs = { team = team, isInitial = isInitial }
+    return true
+  end } or nil }
   _G.Character = { CharacterList = {} }
   function Character.Create(info, pos, name, id, remote, ai)
     W.created[#W.created + 1] = { info = info, pos = pos, name = name, id = id, remote = remote, ai = ai, teamAtCreate = info.TeamID }
@@ -67,7 +71,7 @@ local function world(opts)
   _G.Game = { ServerSettings = { MaxPlayers = 8 } }
   local campaign = { characterData = {} }
   campaign.CrewManager = { GetCharacterInfos = function() return W.roster end,
-                           GetOutpostSpawnpoints = function() return W.outpost end }
+                           GetOutpostSpawnpoints = function(_, team) W.outpostPointsTeam = team; return W.outpost end }
   function campaign:GetCharacterData(info)
     for _, cd in ipairs(self.characterData) do if cd.CharacterInfo == info then return cd end end
   end
@@ -137,6 +141,12 @@ return {
     t.eq(c.pos, 'pos-main'); t.eq(ch.TeamID, 1)
     t.eq(W.wpArgs[1].st, 0); t.eq(W.wpArgs[1].job, 'job'); t.eq(W.wpArgs[1].sub.name, 'mainsub')
   end,
+  ['spawnOne: the spawn point follows ActualJob, not a temporary job override'] = function(t)
+    local OB, campaign = world()
+    local cd = addCcd(campaign, { CharacterInfo = F.info({ ActualJob = { Prefab = 'medic' }, Job = { Prefab = 'override' } }) })
+    quiet(OB.spawnOne, campaign, cd)
+    t.eq(W.wpArgs[1].job, 'medic')
+  end,
   ['spawnOne: job items without item data (even with StartItemsGiven), saved items with it'] = function(t)
     local OB, campaign = world()
     local a = addCcd(campaign, { acct = 'A', CharacterInfo = F.info({ StartItemsGiven = true }) })
@@ -144,8 +154,8 @@ return {
     t.ok(has(chA.calls, 'job')); t.ok(not has(a.calls, 'items'))
     local b = addCcd(campaign, { acct = 'B', HasItemData = true })
     local chB = quiet(OB.spawnOne, campaign, b)
-    t.ok(not has(chB.calls, 'job')); t.eq(b.calls[1], 'items')
-    t.eq(table.concat(b.calls, ','), 'items,health,orders,wallet')
+    t.ok(not has(chB.calls, 'job')); t.eq(b.calls[2], 'items')
+    t.eq(table.concat(b.calls, ','), 'health,items,orders,wallet', 'health before items, as vanilla 1.15 spawns')
     t.eq(a.CharacterInfo.StartItemsGiven, true, 'never written')
   end,
   ['spawnOne: id tags in mid-round form, talents, salary from LastRewardDistribution'] = function(t)
@@ -165,6 +175,8 @@ return {
     local ch = quiet(OB.spawnOne, campaign, cd)
     t.eq(W.created[1].pos, 'pos-outpost')
     t.ok(has(ch.calls, 'tags:main:true')); t.ok(has(ch.calls, 'tags:outpost:true'))
+    t.eq(W.outpostArgs.team, 1); t.eq(W.outpostArgs.isInitial, true)
+    t.eq(W.outpostPointsTeam, 1)
   end,
   ['spawnOne: falls back to any human spawn point; none at all means no spawn'] = function(t)
     local OB, campaign = world()
@@ -396,6 +408,7 @@ return {
     CS.absent[cd.CharacterInfo.ID] = { cd = cd, body = living }
     quiet(CS.onSavePlayersPre[1], campaign)
     t.eq(#(W.despawned or {}), 1); t.eq(W.despawned[1], corpse)
+    t.eq(corpse.despawnArgs[1], true); t.eq(corpse.despawnArgs[2], true, 'forced, as CampaignMode.End does')
     t.eq(Character.CharacterList[1], otherCorpse, 'vanilla\'s Find now meets the living body first')
     t.eq(Character.CharacterList[2], living)
     cd.WalletData = 'kept'
@@ -497,5 +510,15 @@ return {
   ['selftest offline-api is registered'] = function(t)
     world()
     t.ok(W.st['offline-api'] ~= nil)
+  end,
+  ['selftest offline-spawnpoints: calls the 1.15 arities once, on a live level'] = function(t)
+    local OB, campaign = world({ outpost = true })
+    W.outpost = { { name = 'o1' } }
+    local lines, realPrint = {}, print
+    print = function(x) lines[#lines + 1] = x end
+    OB.checkSpawnPoints(); OB.checkSpawnPoints()
+    print = realPrint
+    t.eq(#lines, 1); t.eq(lines[1], '[CrewSwap] SELFTEST PASS offline-spawnpoints')
+    t.eq(W.outpostArgs.team, 1); t.eq(W.outpostArgs.isInitial, true); t.eq(W.outpostPointsTeam, 1)
   end,
 }

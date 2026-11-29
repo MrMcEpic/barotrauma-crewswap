@@ -2,7 +2,7 @@
 -- At round start every offline owner's own CCD CharacterInfo is spawned as an ordinary AI body
 -- with no owner client, never put in the CrewManager roster, and its ccd.HasSpawned set last.
 -- That is exactly the state vanilla already saves for a mid-round leaver whose body lives on
--- (MultiPlayerCampaign.SavePlayers' absent branch, MPC.cs:303-325), so nothing new is persisted.
+-- (MultiPlayerCampaign.SavePlayers' absent branch, server MPC.cs:263), so nothing new is persisted.
 -- presence.lua's roundStart handler calls OB.roundStart() first. The pure rules: core/offline.lua.
 if not SERVER then return end
 local P = require('crewswap.server.patch')
@@ -121,20 +121,25 @@ local function clearStale(f)
 end
 
 -- The spawn point: the main-sub human spawn for the job (any human spawn as a fallback), or an
--- outpost spawn point when the crew starts in the outpost (InitRound's rule, CrewManager.cs:354-357).
+-- outpost spawn point when the crew starts in the outpost (the round-start rule of
+-- GameServer.cs:3098-3101: Level.ShouldSpawnCrewInsideOutpost(team, isInitialSpawn) at Level.cs:514,
+-- CrewManager.GetOutpostSpawnpoints(team) at CrewManager.cs:447). ActualJob: a job override
+-- (CharacterInfo.cs:417) is temporary; the saved job picks the spawn.
 local function spawnPoints(campaign, info)
-  local mainWp = WayPoint.GetRandom(SpawnType.Human, info.Job.Prefab, Submarine.MainSub)
+  local job = info.ActualJob or info.Job
+  local mainWp = WayPoint.GetRandom(SpawnType.Human, job.Prefab, Submarine.MainSub)
     or WayPoint.GetRandom(SpawnType.Human, nil, Submarine.MainSub)
   local spawnWp = mainWp
-  if Level.Loaded ~= nil and Level.Loaded:ShouldSpawnCrewInsideOutpost() then
-    local o = G.list(campaign.CrewManager:GetOutpostSpawnpoints())
+  if Level.Loaded ~= nil and Level.Loaded:ShouldSpawnCrewInsideOutpost(CharacterTeamType.Team1, true) then
+    local o = G.list(campaign.CrewManager:GetOutpostSpawnpoints(CharacterTeamType.Team1))
     if #o > 0 then spawnWp = o[math.random(#o)] end
   end
   return mainWp, spawnWp
 end
 
--- Spawn one offline owner's character. Mirrors the vanilla player branch (GameServer.cs:3074-3117)
--- minus SetOwnerClient, and the mid-round respawn (RespawnManager.cs:495-650).
+-- Spawn one offline owner's character. Mirrors the vanilla player branch (GameServer.cs:3112-3160:
+-- health first, then items, orders, wallet, ID card, talents) minus the owner client, and the
+-- mid-round respawn (RespawnManager.cs:340).
 -- → the body, or nil, why. On any error the body is removed and HasSpawned stays false.
 function OB.spawnOne(campaign, cd)
   local info = cd.CharacterInfo
@@ -147,12 +152,12 @@ function OB.spawnOne(campaign, cd)
   local ok, err = pcall(function()
     ch.TeamID = CharacterTeamType.Team1
     if forced() then error('forced spawn failure (' .. OB.FORCE_FILE .. ')') end
+    cd:ApplyHealthData(ch)
     if offline.itemMode(cd.HasItemData == true, info.StartItemsGiven == true) == 'items' then
       cd:SpawnInventoryItems(ch, ch.Inventory)
     else
       ch:GiveJobItems(false, mainWp)
     end
-    cd:ApplyHealthData(ch)
     cd:ApplyOrderData(ch)
     cd:ApplyWalletData(ch)
     local salary = info.LastRewardDistribution   -- Option<int>: a number or nil
@@ -287,8 +292,9 @@ end
 
 -- An absent owner's dead non-husk bodies, when a living one with the same info exists (see
 -- core/offline.corpses): an offline bot died, the owner rejoined, vanilla respawned them (the corpse
--- was not their c.Character, so RespawnManager.cs:369 left it) and they left again. DespawnNow is
--- what CampaignMode.End (CampaignMode.cs:957-962) does to every dead body before a normal save.
+-- was not their c.Character, so vanilla's respawn left it) and they left again. DespawnNow(force) is
+-- what CampaignMode.End (CampaignMode.cs:1094-1102) does to every dead body before a normal save.
+-- Network events stay on: unlike End, this runs while clients still follow the round.
 local function despawnCorpses(campaign, clients)
   local facts, deadOf = {}, {}
   for _, cd in ipairs(G.list(campaign.characterData)) do
@@ -307,7 +313,7 @@ local function despawnCorpses(campaign, clients)
   end
   for _, id in ipairs(offline.corpses(facts)) do
     local e = deadOf[id]
-    for _, ch in ipairs(e.dead) do ch:DespawnNow() end
+    for _, ch in ipairs(e.dead) do ch:DespawnNow(true, true) end
     local tracked = CS.absent[id]
     if tracked ~= nil and tracked.body ~= nil and tracked.body.IsDead then CS.absent[id] = nil end
     log('despawned ' .. #e.dead .. ' old corpse(s) of ' .. nameOf(e.cd) .. ' so the save keeps the living body')
@@ -376,6 +382,30 @@ CS.onSavePlayersPost[#CS.onSavePlayersPost + 1] = function(campaign)
   if not ok then log('post-save error: ' .. tostring(err)) end
 end
 
+-- The boot selftests run with no level loaded: at the first round start of a selftest boot,
+-- prove the 1.15 spawn-point calls bind (two arguments and one) on the live level.
+OB.spawnPointsChecked = false
+function OB.checkSpawnPoints()
+  if OB.spawnPointsChecked then return end
+  local campaign = G.campaign()
+  if campaign == nil or Level.Loaded == nil or campaign.CrewManager == nil then return end
+  OB.spawnPointsChecked = true
+  local ok, err = pcall(function()
+    local inside = Level.Loaded:ShouldSpawnCrewInsideOutpost(CharacterTeamType.Team1, true)
+    if type(inside) ~= 'boolean' then error('ShouldSpawnCrewInsideOutpost gave ' .. type(inside)) end
+    local pts = G.list(campaign.CrewManager:GetOutpostSpawnpoints(CharacterTeamType.Team1))
+    return inside, #pts
+  end)
+  if ok then print('[CrewSwap] SELFTEST PASS offline-spawnpoints')
+  else print('[CrewSwap] SELFTEST FAIL offline-spawnpoints: ' .. tostring(err)) end
+end
+Hook.Add('roundStart', 'crewswap.offline.spawncheck', function()
+  local okE, on = pcall(function() return File.Exists(Game.SaveFolder .. '/CrewSwap/selftest') end)
+  if not (okE and on) then return end
+  local ok, err = pcall(OB.checkSpawnPoints)
+  if not ok then print('[CrewSwap] SELFTEST FAIL offline-spawnpoints: ' .. tostring(err)) end
+end)
+
 local ST = require('crewswap.server.selftest')
 ST.add('offline-patches', function()
   if P.errors['crewswap.offline.endgame'] ~= nil then return false, P.errors['crewswap.offline.endgame'] end
@@ -392,7 +422,7 @@ ST.add('offline-api', function()
     ['Barotrauma.CrewManager'] = { 'GetOutpostSpawnpoints', 'GetCharacterInfos' },
     ['Barotrauma.Networking.ServerSettings'] = { 'MaxPlayers' },
     ['Barotrauma.CharacterInfo'] = { 'StartItemsGiven', 'Discarded', 'PermanentlyDead', 'CauseOfDeath',
-      'LastRewardDistribution', 'Job', 'TeamID' },
+      'LastRewardDistribution', 'Job', 'ActualJob', 'TeamID' },
     ['Barotrauma.Wallet'] = { 'Save', 'SetRewardDistribution' },
     ['Barotrauma.EntitySpawner'] = { 'AddEntityToRemoveQueue' },
   }

@@ -6,6 +6,8 @@ local P = require('crewswap.server.patch')
 
 local S = {}
 
+-- Character.Create(CharacterPrefab, Vector2, string seed, CharacterInfo, ushort id, bool isRemotePlayer,
+-- bool hasAi, bool createNetworkEvent, RagdollParams, bool spawnInitialItems) (Character.cs:1623).
 local CREATE_SIG = { 'Barotrauma.CharacterPrefab', 'Microsoft.Xna.Framework.Vector2', 'System.String',
   'Barotrauma.CharacterInfo', 'System.UInt16', 'System.Boolean', 'System.Boolean', 'System.Boolean',
   'Barotrauma.RagdollParams', 'System.Boolean' }

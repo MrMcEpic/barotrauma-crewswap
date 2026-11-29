@@ -73,6 +73,7 @@ local function safePre(server, p)
   end
 end
 
+-- GameServer.Update(float deltaTime) (GameServer.cs:392).
 P.patch('crewswap.crewdown.pre', 'Barotrauma.Networking.GameServer', 'Update', { 'System.Single' },
   safePre, Hook.HookMethodType.Before)
 P.patch('crewswap.crewdown.post', 'Barotrauma.Networking.GameServer', 'Update', { 'System.Single' },

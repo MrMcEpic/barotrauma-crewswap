@@ -1,8 +1,13 @@
 -- Round end. Before vanilla saves, put storage back into the shape it expects: every client
--- back in their own home body, borrowed bodies left as bots. Then undo the GameOver skew that
--- causes on save-and-quit (GameOver must never be set falsely), and count released home bodies
--- as crew so idle homes get what bots get (parity).
--- Design choice: no save-and-quit deferral, so on save-and-quit mission pay goes to home bodies.
+-- back in their own home body, borrowed bodies left as bots (restore the storage shape before
+-- vanilla saves). Then undo the GameOver skew that causes when the save comes before
+-- CampaignMode.End (GameOver must never be set falsely), and count released home bodies as crew
+-- so idle homes get what bots get (parity).
+-- Game 1.15 save-and-quit (GameServer.SaveAndQuitRound, GameServer.cs:3414-3435) runs
+-- HandleSaveAndQuit (mission pay) -> EndRound(endMissions: false) -> CampaignMode.End ->
+-- SavePlayers -> SaveGame -> EndGame: the same order as a level transition, so mission pay lands
+-- on the driven bodies and the GameOver correction does nothing there. It is kept for the
+-- old order (SavePlayers before End), which the DLC ending still uses (DlcEndingManager.cs:93-106).
 if not SERVER then return end
 local P = require('crewswap.server.patch')
 local G = require('crewswap.server.game')
@@ -84,7 +89,12 @@ end
 
 -- ---------- round ending ----------
 
-P.patch('crewswap.endround', 'Barotrauma.GameSession', 'EndRound', nil, safe('endround', function()
+-- GameSession.EndRound(string, TransitionType, TraitorResults?, bool createRoundSummary, bool endMissions)
+-- (GameSession.cs:1311-1312); TraitorResults is a struct, so the nullable resolves.
+local ENDROUND_SIG = { 'System.String', 'Barotrauma.CampaignMode+TransitionType',
+  'System.Nullable`1[Barotrauma.TraitorManager+TraitorResults]', 'System.Boolean', 'System.Boolean' }
+
+P.patch('crewswap.endround', 'Barotrauma.GameSession', 'EndRound', ENDROUND_SIG, safe('endround', function()
   CS.roundEnding = true
   endHomes = {}
   if not engaged() then return end
@@ -102,7 +112,7 @@ end))
 
 -- ---------- restore ----------
 
-P.patch('crewswap.restore', 'Barotrauma.MultiPlayerCampaign', 'SavePlayers', nil, function(campaign)
+P.patch('crewswap.restore', 'Barotrauma.MultiPlayerCampaign', 'SavePlayers', {}, function(campaign)
   if not engaged() then return end
   local ok, err = pcall(function()
     local alive = false
@@ -110,7 +120,9 @@ P.patch('crewswap.restore', 'Barotrauma.MultiPlayerCampaign', 'SavePlayers', nil
       if c.InGame and c.Character ~= nil and not c.Character.IsDead then alive = true end
     end
     CS.preRestoreAlive = alive
-    CS.restoredBeforeEnd = Game.GameSession.IsRunning == true   -- true only on save-and-quit
+    -- true only when SavePlayers runs before EndRound finished (EndRound clears IsRunning,
+    -- GameSession.cs:1386): the old save-then-End order, not 1.15's save-and-quit
+    CS.restoredBeforeEnd = Game.GameSession.IsRunning == true
     CS.restoreAll()
   end)
   if not ok then
@@ -121,15 +133,16 @@ P.patch('crewswap.restore', 'Barotrauma.MultiPlayerCampaign', 'SavePlayers', nil
   SW.broadcastState()
 end, Hook.HookMethodType.Before)
 
-P.patch('crewswap.restore.post', 'Barotrauma.MultiPlayerCampaign', 'SavePlayers', nil, function(campaign)
+P.patch('crewswap.restore.post', 'Barotrauma.MultiPlayerCampaign', 'SavePlayers', {}, function(campaign)
   if not engaged() then return end
   runHooks(CS.onSavePlayersPost, campaign, 'post-save')
 end, Hook.HookMethodType.After)
 
 -- ---------- GameOver ----------
 
--- GameOver has a private setter; the restore can only skew it on save-and-quit, where End runs
--- after SavePlayers. Put back the pre-restore value; never recompute it from a Free-crew rule.
+-- GameOver has a private setter; the restore can only skew it when End runs after SavePlayers
+-- (MPC.End computes GameOver from who is alive, server MPC.cs:720-724). Put back the
+-- pre-restore value; never recompute it from a Free-crew rule.
 R.gameOverAccessible = pcall(function()
   LuaUserData.MakePropertyAccessible(LuaUserData.RegisterType('Barotrauma.MultiPlayerCampaign'), 'GameOver')
 end)
@@ -150,7 +163,7 @@ P.patch('crewswap.gameover', 'Barotrauma.MultiPlayerCampaign', 'End', { 'Barotra
 -- reaches Lua as an opaque userdata, so register the open generic (closed types inherit it).
 R.setRegistered = pcall(function() LuaUserData.RegisterType('System.Collections.Immutable.ImmutableHashSet`1') end)
 if not R.setRegistered then CS.fail('ImmutableHashSet`1 could not be registered') end
-P.patch('crewswap.crewset', 'Barotrauma.GameSession', 'GetSessionCrewCharacters', nil,
+P.patch('crewswap.crewset', 'Barotrauma.GameSession', 'GetSessionCrewCharacters', { 'Barotrauma.CharacterType' },
   safe('crewset', function(_, p)
     if not CS.active then return end
     local ty = p['type']
@@ -266,6 +279,7 @@ end
 -- Revive every kept info not yet revived. Raises when any failed (the caller blocks the save:
 -- an unrevived info would be dropped by CrewManager.SaveMultiplayer).
 function CS.reviveKept(path)
+  CS.lastRevivePath = path   -- which round-end order ran (for test tooling)
   local campaign = G.campaign()
   local failed = 0
   for _, k in pairs(CS.keptDead) do
@@ -308,6 +322,8 @@ end
 CS.onSavePlayersPost[#CS.onSavePlayersPost + 1] = function(campaign)
   CS.keepGuard = false
   if CS.active then putBackKept(campaign) end
+  -- 'saveandquit' is the old save-before-End order (now only the DLC ending); 1.15's own
+  -- save-and-quit ends the round first and takes the 'transition' path
   CS.reviveKept(CS.restoredBeforeEnd and 'saveandquit' or 'transition')
 end
 
@@ -336,7 +352,7 @@ end))
 -- Vanilla keeps a wallet only through a CCD; a bot's is lost with its body. The balance and
 -- salary ride on the crew member's registry record (wbal, wrd), saved with its info.
 -- The CampaignMode.End snapshot is only STAGED. It reaches the records in the
--- SaveGame prefix of a save that is really written, and is dropped on an unsaved end, so bot
+-- GameSession.Save prefix of a save that is really written, and is dropped on an unsaved end, so bot
 -- wallets revert together with the CCD (home) wallets.
 CS.walletStage = {}   -- [sid] = {wbal=, wrd=}
 
@@ -366,7 +382,7 @@ function CS.snapshotWallets()
   if snapshotInto(CS.walletStage) > 0 then CS.blockSave = true end
 end
 
--- SaveGame prefix of a real save: stage + the live wallets into the records. → ok
+-- GameSession.Save prefix of a real save: stage + the live wallets into the records. → ok
 function CS.commitWallets()
   if snapshotInto(CS.walletStage) > 0 then return false end
   for sid, w in pairs(CS.walletStage) do
@@ -391,19 +407,21 @@ local function restoreWallet(ch, campaign)
   if rec.wrd ~= nil then w:SetRewardDistribution(rec.wrd) end
 end
 
+-- SaveUtil is only registered for the MaxBackupCount read (safety.lua); LuaCs refuses patches
+-- on it, so the commit sits on GameSession.Save, which SaveGame calls for every real save
+-- (SaveUtil.cs:193). It runs before MultiPlayerCampaign.Save writes the records (GameSession.cs:1932).
 R.saveUtilRegistered = pcall(function() LuaUserData.RegisterType('Barotrauma.SaveUtil') end)
-P.patch('crewswap.wallets.save', 'Barotrauma.SaveUtil', 'SaveGame', { 'Barotrauma.CampaignDataPath', 'System.Boolean' },
+P.patch('crewswap.wallets.save', 'Barotrauma.GameSession', 'Save', P.SIG.gameSessionSave,
   safe('wallets.save', function(_, p)
     if p['isSavingOnLoading'] or CS.blockSave then return end   -- a blocked save commits nothing
     if not CS.commitWallets() then
       -- this prefix may run before or after safety's: block the write here too
-      CS.blockSave, CS.saveBlocked = true, true
-      p.PreventExecution = true
+      CS.poisonSave(p)
       log('save blocked: a bot wallet could not be read')
     end
   end), Hook.HookMethodType.Before)
 
-P.patch('crewswap.wallets.init', 'Barotrauma.CrewManager', 'InitRound', nil, safe('wallets.init', function()
+P.patch('crewswap.wallets.init', 'Barotrauma.CrewManager', 'InitRound', {}, safe('wallets.init', function()
   if not CS.active then return end
   local campaign = G.campaign()
   if campaign == nil then return end

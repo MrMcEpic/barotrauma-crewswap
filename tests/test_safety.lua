@@ -3,6 +3,9 @@
 local registry = require('crewswap.core.registry')
 
 local W   -- the current fake world
+-- How the fake plugin handles a nil written to an argument (boot probe, LuaPatcherService.cs):
+-- 'ok' passes null on, 'ignore' drops the write, 'castfail' stores it but runs the original.
+local nilMode = 'ok'
 
 local function info(id, name) return { ID = id, Name = name } end
 
@@ -81,6 +84,23 @@ local function world()
     end,
   }
 
+  _G.XDocument = { Parse = function(xml) return { Root = { xml = xml } } end }
+  W.statics['Barotrauma.PriceInfo'] = {
+    -- PriceInfo.HasSoldDefined(XElement): false for null; the probe passes <p sold="true"/>.
+    HasSoldDefined = function(el)
+      local set, mod = false, nil
+      local ptable = setmetatable({}, {
+        __index = function(_, k) if k == 'element' then if set then return mod end return el end end,
+        __newindex = function(_, k, v)
+          if k == 'element' and nilMode ~= 'ignore' then set, mod = true, v end
+        end })
+      W.patches['crewswap.safety.nilprobe'].fn(nil, ptable)
+      local arg = el
+      if set and nilMode ~= 'castfail' then arg = mod end
+      return arg ~= nil
+    end,
+  }
+
   local reg = registry.new()
   _G.CS = { active = true, versionOk = true, lockdown = false, reg = reg, failed = {}, dupes = {},
             onSavePlayersPre = {}, onSavePlayersPost = {} }
@@ -121,8 +141,22 @@ local function call(id, instance, p)
   local r = quiet(W.patches[id].fn, instance, p)
   return p, r
 end
+local SAVE_PATH = '/saves/temp_server/gamesession.xml'
 local function save(onLoading)
-  return (call('crewswap.safety.save', nil, { isSavingOnLoading = onLoading == true }))
+  return (call('crewswap.safety.save', nil, { filePath = SAVE_PATH, isSavingOnLoading = onLoading == true }))
+end
+-- A blocked save rewrites the path to one SaveSafe refuses; it never uses PreventExecution.
+local function blocked(p)
+  if p.PreventExecution ~= nil then error('the save gate must not set PreventExecution', 2) end
+  if p.filePath == SAVE_PATH then return false end
+  if p.filePath ~= SAVE_PATH .. '.crewswap-blocked.exe' then error('unexpected path ' .. tostring(p.filePath), 2) end
+  return true
+end
+local function campaignSave(onLoading)
+  local el = { name = 'Gamesession' }
+  local p = call('crewswap.safety.campaignsave', W.campaign, { element = el, isSavingOnLoading = onLoading == true })
+  if p.PreventExecution ~= nil then error('the campaign save gate must not set PreventExecution', 2) end
+  return p.element == nil, p
 end
 
 return {
@@ -131,18 +165,23 @@ return {
     t.eq(W.statics['Barotrauma.SaveUtil'].MaxBackupCount, 20)
     t.eq(#CS.failed, 0)
     local s = W.patches['crewswap.safety.save']
-    t.eq(s.class, 'Barotrauma.SaveUtil'); t.eq(s.method, 'SaveGame'); t.eq(s.when, 'B')
-    t.eq(table.concat(s.types, ','), 'Barotrauma.CampaignDataPath,System.Boolean')
+    t.eq(s.class, 'Barotrauma.GameSession'); t.eq(s.method, 'Save'); t.eq(s.when, 'B')
+    t.eq(table.concat(s.types, ','), 'System.String,System.Boolean')
+    local cs = W.patches['crewswap.safety.campaignsave']
+    t.eq(cs.class, 'Barotrauma.MultiPlayerCampaign'); t.eq(cs.method, 'Save'); t.eq(cs.when, 'B')
+    t.eq(table.concat(cs.types, ','), 'System.Xml.Linq.XElement,System.Boolean')
     local r = W.patches['crewswap.safety.revert']
     t.eq(r.class, 'Barotrauma.Networking.GameServer'); t.eq(r.method, 'EndGame'); t.eq(r.types, nil); t.eq(r.when, 'A')
     local l = W.patches['crewswap.safety.lobby']
-    t.eq(l.method, 'TryStartGame'); t.eq(l.types, nil); t.eq(l.when, 'B')
+    t.eq(l.method, 'TryStartGame'); t.eq(type(l.types), 'table'); t.eq(#l.types, 0); t.eq(l.when, 'B')
     local ld = W.patches['crewswap.safety.load']
     t.eq(ld.method, 'LoadCampaign'); t.eq(ld.when, 'A')
     t.eq(table.concat(ld.types, ','), 'Barotrauma.CampaignDataPath,Barotrauma.Networking.Client')
     local f = W.patches['crewswap.safety.fire']
     t.eq(f.class, 'Barotrauma.CrewManager'); t.eq(f.method, 'FireCharacter'); t.eq(f.when, 'B')
     t.eq(W.patches['crewswap.safety.kill'].method, 'KillProjSpecific')
+    t.eq(table.concat(W.patches['crewswap.safety.kill'].types, ','), 'Barotrauma.CauseOfDeathType,Barotrauma.Affliction,System.Boolean')
+    t.eq(table.concat(W.patches['crewswap.safety.discard'].types, ','), 'Barotrauma.Networking.Client')
     t.eq(#CS.onSavePlayersPre, 1); t.eq(#CS.onSavePlayersPost, 1)
   end,
   ['safety: clean round saves normally'] = function(t)
@@ -153,8 +192,8 @@ return {
     W.roster[#W.roster + 1] = info(13, 'NewHire')
     pre(); post()
     t.eq(CS.blockSave, false)
-    local p = save()
-    t.eq(p.PreventExecution, nil); t.eq(CS.saveBlocked, false)
+    t.eq(blocked(save()), false); t.eq(CS.saveBlocked, false)
+    t.eq((campaignSave()), false, 'the campaign element is left alone')
     call('crewswap.safety.revert')
     t.eq(#W.loads, 0); t.eq(CS.lockdown, false)
   end,
@@ -168,10 +207,13 @@ return {
     t.eq(CS.blockSave, true)
     t.ok(logHas('INTEGRITY FAIL (post-save): missing sid1 (Ann)'), table.concat(W.log, '\n'))
     t.ok(logHas('INTEGRITY FAIL (post-save): moved sid11 (Bot1)'))
-    t.eq(save(true).PreventExecution, nil, 'save-on-load is never blocked')
+    t.eq(blocked(save(true)), false, 'save-on-load is never blocked')
     t.eq(CS.saveBlocked, false)
-    t.eq(save().PreventExecution, true)
+    t.eq(blocked(save()), true)
     t.eq(CS.saveBlocked, true)
+    t.ok(logHas('save blocked, nothing was written'), table.concat(W.log, '\n'))
+    t.eq((campaignSave(true)), false, 'save-on-load keeps its campaign element')
+    t.eq((campaignSave()), true, 'MultiPlayerCampaign.Save gets a nil element and throws before writing')
     call('crewswap.safety.revert')
     t.eq(#W.loads, 1)
     t.eq(W.loads[1].path, Game.GameSession.DataPath); t.eq(W.loads[1].client, nil)
@@ -395,14 +437,14 @@ return {
     table.remove(W.roster, 2)
     pre(); post()
     t.eq(CS.blockSave, false, 'round 1')
-    t.eq(save().PreventExecution, nil)
+    t.eq(blocked(save()), false)
     call('crewswap.safety.revert')
     t.ok(CS.reg.chars.sid12 ~= nil, 'the record is kept for the session')
     -- the transition does not reload: round 2 starts on the same registry
     roundStart()
     pre(); post()
     t.eq(CS.blockSave, false, 'round 2: ' .. table.concat(CS.lastProblems, '; '))
-    t.eq(save().PreventExecution, nil)
+    t.eq(blocked(save()), false)
     call('crewswap.safety.revert')
     t.eq(#W.loads, 0); t.eq(CS.lockdown, false)
     -- round 3: an unexplained removal is still caught
@@ -425,9 +467,83 @@ return {
     roundStart()
     pre(); post()
     t.eq(CS.blockSave, false, 'round 2: ' .. table.concat(CS.lastProblems, '; '))
-    t.eq(save().PreventExecution, nil)
+    t.eq(blocked(save()), false)
     call('crewswap.safety.revert')
     t.eq(#W.loads, 0); t.eq(CS.lockdown, false)
+  end,
+  ['safety: a blocked save is poisoned once, whoever poisons first'] = function(t)
+    world()
+    roundStart()
+    local p = { filePath = SAVE_PATH, isSavingOnLoading = false }
+    quiet(CS.poisonSave, p)
+    t.eq(CS.blockSave, true); t.eq(CS.saveBlocked, true); t.eq(CS.lastSaveBlocked, true)
+    quiet(W.patches['crewswap.safety.save'].fn, nil, p)   -- safety's prefix runs second
+    t.eq(p.filePath, SAVE_PATH .. '.crewswap-blocked.exe')
+    t.eq(p.PreventExecution, nil)
+  end,
+  ['safety: if the nil element write is refused, the campaign save is skipped instead'] = function(t)
+    world()
+    roundStart()
+    CS.saveBlocked = true
+    local p = setmetatable({}, { __index = function(_, k) if k == 'isSavingOnLoading' then return false end end,
+      __newindex = function(tb, k, v)
+        if k == 'element' then error('cannot assign nil') end
+        rawset(tb, k, v)
+      end })
+    quiet(W.patches['crewswap.safety.campaignsave'].fn, W.campaign, p)
+    t.eq(rawget(p, 'PreventExecution'), true)
+  end,
+  ['safety: if the nil element write is silently ignored, the campaign save is skipped too'] = function(t)
+    world()
+    roundStart()
+    CS.saveBlocked = true
+    local el = { name = 'Gamesession' }
+    local p = setmetatable({}, { __index = function(_, k)
+        if k == 'isSavingOnLoading' then return false end
+        if k == 'element' then return el end
+      end,
+      __newindex = function(tb, k, v) if k ~= 'element' then rawset(tb, k, v) end end })
+    quiet(W.patches['crewswap.safety.campaignsave'].fn, W.campaign, p)
+    t.eq(rawget(p, 'PreventExecution'), true)
+    t.ok(logHas('the write was ignored'))
+  end,
+  ['safety: the boot nil-argument probe passes on a plugin that passes null on'] = function(t)
+    nilMode = 'ok'
+    local S = world()
+    t.eq(S.nilProbe, 'ok'); t.eq(#CS.failed, 0)
+    local np = W.patches['crewswap.safety.nilprobe']
+    t.eq(np.class, 'Barotrauma.PriceInfo'); t.eq(np.method, 'HasSoldDefined'); t.eq(np.when, 'B')
+    t.eq(table.concat(np.types, ','), 'System.Xml.Linq.XElement')
+    -- unarmed, the prefix leaves a real call alone
+    local p = { element = { name = 'x' } }
+    np.fn(nil, p)
+    t.ok(p.element ~= nil)
+    t.eq(require('crewswap.server.selftest').checks['safety-nilarg'](), true)
+  end,
+  ['safety: the boot probe fails closed when the plugin drops or does not apply the nil'] = function(t)
+    for _, mode in ipairs({ 'ignore', 'castfail' }) do
+      nilMode = mode
+      local S = world()
+      nilMode = 'ok'
+      t.ok(S.nilProbe ~= 'ok', mode .. ': probe passed')
+      t.eq(#CS.failed, 1, mode)
+      t.ok(tostring(CS.failed[1]):find('does not pass a nil argument', 1, true) ~= nil, mode .. ': ' .. tostring(CS.failed[1]))
+      t.eq(CS.active, false, mode)
+    end
+  end,
+  ['safety: the boot probe fails closed when its patch did not install'] = function(t)
+    local S = world()
+    local P = require('crewswap.server.patch')
+    P.errors['crewswap.safety.nilprobe'] = 'boom'
+    local ok, why = S.probeNilArg()
+    P.errors['crewswap.safety.nilprobe'] = nil
+    t.eq(ok, false); t.ok(tostring(why):find('boom', 1, true) ~= nil)
+  end,
+  ['safety: an unblocked save leaves the path alone'] = function(t)
+    world()
+    roundStart()
+    local p = save()
+    t.eq(p.filePath, SAVE_PATH); t.eq(CS.lastSaveBlocked, false)
   end,
   ['safety: inactive mod runs no check and takes no snapshot'] = function(t)
     world()

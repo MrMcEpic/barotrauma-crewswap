@@ -300,6 +300,8 @@ return {
     think()
     W.now = 189; think(); t.eq(#W.told, 0)
     W.now = 190; think(); t.eq(#W.told, 1); t.eq(W.told[1].text, SW.TEXT_NO_LUACS)
+    t.ok(SW.TEXT_NO_LUACS:find('LuaCsForBarotrauma', 1, true) and SW.TEXT_NO_LUACS:find('2559634234', 1, true),
+      'names the Workshop mod players need')
     W.now = 300; think(); t.eq(#W.told, 1)
   end,
   ['server asks in-game clients with no hello for one every 5 s, at most 12 times'] = function(t)

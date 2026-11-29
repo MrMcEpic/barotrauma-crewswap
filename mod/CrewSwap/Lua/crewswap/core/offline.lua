@@ -100,10 +100,11 @@ function M.permadeathApplies(ctx)
   return ctx.active == true or ctx.tracked == true
 end
 
--- Before SavePlayers: vanilla's absent branch (MPC.cs:308) takes the FIRST non-husk body with the
--- CCD's info, so an older corpse (an offline bot that died, then the owner respawned and left)
--- would make it penalize and Reset() a character who is alive. CampaignMode.End (CampaignMode.cs:957-962) despawns the dead
--- before a normal save; save-and-quit (GameServer.cs:1833-1838) saves mid-round and does not.
+-- Before SavePlayers: vanilla's absent branch (server MultiPlayerCampaign.SavePlayers) takes the
+-- FIRST non-husk body with the CCD's info, so an older corpse (an offline bot that died, then the
+-- owner respawned and left) would make it penalize and Reset() a character who is alive.
+-- CampaignMode.End (CampaignMode.cs:1094-1102) despawns the dead before a transition save and,
+-- in game 1.15, before a save-and-quit too; the old save-before-End order (the DLC ending) does not.
 -- fact = { id, online, hasSpawned, liveBody, deadBodies } → ids whose dead bodies to despawn
 function M.corpses(facts)
   local out = {}

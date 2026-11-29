@@ -10,7 +10,7 @@ local SW = {}
 
 SW.NO_HELLO_AFTER = 90
 SW.TEXT_OUTDATED = "[CrewSwap] Your copy of CrewSwap is out of date or didn't start properly — rejoin to update."
-SW.TEXT_NO_LUACS = '[CrewSwap] This server uses CrewSwap. Turn on client-side LuaCs (LuaCs settings), then rejoin to switch between crew.'
+SW.TEXT_NO_LUACS = '[CrewSwap] This server uses CrewSwap. To switch between crew, subscribe to and enable the "LuaCsForBarotrauma" Workshop mod (2559634234), then rejoin.'
 
 CS.lastSwitch = CS.lastSwitch or {}     -- [accountKey] = G.now() of the last switch
 CS.clientBuild = CS.clientBuild or {}   -- [accountKey] = BUILD the client said hello with
@@ -252,7 +252,7 @@ Networking.Receive('crewswap.request', safe('request', function(msg, client)
   SW.request(client, Entity.FindEntityByID(id), 'net')
 end))
 
--- No hello within 90 s of being in game = no client-side LuaCs. Tell once, don't kick.
+-- No hello within 90 s of being in game = no LuaCs on that client. Tell once, don't kick.
 -- Until then, ask every HELLO_ASK_EVERY s (at most HELLO_ASKS times): a hello sent before the
 -- client was in ConnectedClients is lost, and a server Lua reload forgets every hello. LuaCs
 -- itself sends its net-id packets to every client, so this message is no new risk.

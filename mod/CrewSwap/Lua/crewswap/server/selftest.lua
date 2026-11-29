@@ -43,4 +43,65 @@ end)
 
 M.add('list-convert', function() return 'skip', 'not implemented yet' end)
 
+-- Pure: how many of `methods` (anything with a Name) are called `name`.
+function M.countNamed(methods, name)
+  local n = 0
+  for _, m in ipairs(methods) do if tostring(m.Name) == name then n = n + 1 end end
+  return n
+end
+
+-- The start-up gate read the LuaCs package version, and server Lua is unsandboxed.
+M.add('version-gate', function()
+  if CSActive ~= true then return false, 'CSActive is ' .. tostring(CSActive) end
+  local v = CS.versions
+  if v == nil then return false, 'no versions recorded by the start-up gate' end
+  if v.luacs == nil or v.luacs == '' then return false, 'the LuaCsForBarotrauma package version was not read' end
+  return true
+end)
+
+-- `{}` reached Hook.Patch as an empty string[] (a zero-parameter method), for every such patch.
+M.ZERO_ARG = { 'crewswap.safety.lobby', 'crewswap.restore', 'crewswap.restore.post', 'crewswap.wallets.init' }
+M.add('patch-zeroarg', function()
+  local P = require('crewswap.server.patch')
+  for _, id in ipairs(M.ZERO_ARG) do
+    if P.targets[id] == nil then return false, id .. ' was never patched' end
+    if P.errors[id] ~= nil then return false, id .. ': ' .. P.errors[id] end
+  end
+  return true
+end)
+
+-- Every untyped patch (interface parameters, patch.lua) still has exactly one method of that
+-- name, so the plugin's widest-overload guess can't have picked another one.
+M.add('patch-overloads', function()
+  local P = require('crewswap.server.patch')
+  LuaUserData.RegisterType('System.Type')
+  LuaUserData.RegisterType('System.Reflection.MemberInfo')
+  LuaUserData.RegisterType('System.Reflection.MethodBase')
+  LuaUserData.RegisterType('System.Reflection.MethodInfo')
+  local ALL = 4 + 8 + 16 + 32   -- BindingFlags Instance | Static | Public | NonPublic
+  for _, id in ipairs(P.UNTYPED_OK) do
+    local tg = P.targets[id]
+    if tg == nil then return false, id .. ' was never patched' end
+    local ty = LuaUserData.RegisterType(tg.class).Type
+    local list = {}
+    for _, m in ipairs(require('crewswap.server.game').list(ty:GetMethods(ALL))) do list[#list + 1] = m end
+    local n = M.countNamed(list, tg.method)
+    if n ~= 1 then return false, tg.class .. '.' .. tg.method .. ' has ' .. n .. ' overloads (' .. id .. ')' end
+  end
+  return true
+end)
+
+-- LuaCs' File.* guard allows writes under SaveUtil.DefaultSaveFolder only, while Game.SaveFolder
+-- follows a custom GameSettings SavePath: if they differ, every mirror/config write would throw.
+M.add('savefolder', function()
+  LuaUserData.RegisterType('Barotrauma.SaveUtil')
+  local default = LuaUserData.CreateStatic('Barotrauma.SaveUtil').DefaultSaveFolder
+  local norm = function(p) return (tostring(p):gsub('\\', '/'):gsub('/+$', '')) end
+  if norm(Game.SaveFolder) ~= norm(default) then
+    return false, 'Game.SaveFolder ' .. tostring(Game.SaveFolder) .. ' is not the default ' .. tostring(default)
+      .. ' (a custom SavePath breaks LuaCs File writes)'
+  end
+  return true
+end)
+
 return M
