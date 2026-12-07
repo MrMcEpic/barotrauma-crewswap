@@ -31,7 +31,7 @@ CS.onSavePlayersPost = CS.onSavePlayersPost or {}
 
 -- Legitimate removals this round, by CharacterInfo.ID (converted to sids at check time).
 local legitIds
-local function resetLegit() legitIds = { permadead = {}, fired = {}, discarded = {}, adopted = {} } end
+local function resetLegit() legitIds = { permadead = {}, fired = {}, discarded = {}, adopted = {}, leftcrew = {} } end
 resetLegit()
 
 local names = {}   -- [sid] = character name, for readable alarm lines
@@ -53,7 +53,7 @@ local function safe(name, fn)
   end
 end
 
--- kind = 'permadead' | 'fired' | 'discarded' | 'adopted'
+-- kind = 'permadead' | 'fired' | 'discarded' | 'adopted' | 'leftcrew'
 function CS.noteLegit(kind, infoId)
   if legitIds[kind] == nil then error('noteLegit: unknown kind ' .. tostring(kind)) end
   if infoId ~= nil then legitIds[kind][infoId] = true end
@@ -116,8 +116,9 @@ local function readable(problem)
   return n and (problem .. ' (' .. n .. ')') or problem
 end
 
--- → ok. Logs every problem; the callers decide what a failure blocks.
-function CS.runCheck(label)
+-- → ok. Logs every problem; the callers decide what a failure blocks. quiet: no chat line (the
+-- caller tells whoever needs to know).
+function CS.runCheck(label, quiet)
   label = tostring(label or 'check')
   local ok, problems
   local ran, err = pcall(function()
@@ -136,8 +137,10 @@ function CS.runCheck(label)
     log('integrity ' .. label .. ': ok')
   else
     for _, pr in ipairs(problems) do print('[CrewSwap] INTEGRITY FAIL (' .. label .. '): ' .. readable(pr)) end
-    announce('[CrewSwap] Integrity check failed (' .. label .. '): ' .. #problems
-      .. ' problem(s), see the server console.')
+    if not quiet then
+      announce('[CrewSwap] Integrity check failed (' .. label .. '): ' .. #problems
+        .. ' problem(s), see the server console.')
+    end
   end
   return ok
 end
@@ -204,14 +207,50 @@ P.patch('crewswap.safety.discard', 'Barotrauma.MultiPlayerCampaign', 'DiscardCli
     end
   end), Hook.HookMethodType.Before)
 
+-- A living roster member taken out of the crew together with its info: Home & Harbor's
+-- MoveCrewMemberToDweller (crew bot -> outpost dweller) and vanilla NPCChangeTeamAction
+-- removefromcrew (tutorial content only) both call CrewManager.RemoveCharacter(removeInfo: true),
+-- which bypasses FireCharacter. A prefix, because the info is already gone in a postfix.
+-- Gated on a campaign, not CS.active: a lockdown still saves the roster the DLC changed.
+-- CrewManager.RemoveCharacter(Character, bool removeInfo, bool resetCrewListIndex,
+-- bool changeItemTeams, bool createNetworkEvent) (CrewManager.cs:325)
+P.patch('crewswap.safety.leftcrew', 'Barotrauma.CrewManager', 'RemoveCharacter',
+  { 'Barotrauma.Character', 'System.Boolean', 'System.Boolean', 'System.Boolean', 'System.Boolean' },
+  safe('leftcrew', function(cm, p)
+    if p['removeInfo'] ~= true or G.campaign() == nil then return end
+    local ch = p['character']
+    if ch == nil or ch.Info == nil or ch.Removed or ch.IsDead then return end
+    for _, ci in ipairs(G.list(cm:GetCharacterInfos(true))) do
+      if ci == ch.Info then
+        CS.noteLegit('leftcrew', ch.Info.ID)
+        log(tostring(ch.Name) .. ' left the crew (removed with its info)')
+        return
+      end
+    end
+  end), Hook.HookMethodType.Before)
+
 -- ---------- run the check around SavePlayers ----------
 
-CS.onSavePlayersPre[#CS.onSavePlayersPre + 1] = function()
-  if CS.active and not CS.runCheck('pre-save') then CS.blockSave = true end
+-- The Home & Harbor finale save with finalecheck=warn: a failed check is logged and
+-- the admins are told, but the save is written. CS.finalePending is set by server/dlc.lua from
+-- the finale's start to its EndGame; without that hook every finale save is checked as usual.
+function S.finaleWarnOnly()
+  if not (CS.finalePending == true and CS.dlc ~= nil and CS.dlc.homeHarbor == true) then return false end
+  return require('crewswap.core.commands').choice(G.toggles(), 'finalecheck') == 'warn'
 end
-CS.onSavePlayersPost[#CS.onSavePlayersPost + 1] = function()
-  if CS.active and not CS.runCheck('post-save') then CS.blockSave = true end
+
+local function checkAroundSave(label)
+  if not CS.active then return end
+  local warnOnly = S.finaleWarnOnly()
+  if CS.runCheck(label, warnOnly) then return end
+  if not warnOnly then CS.blockSave = true; return end
+  log('finale save NOT blocked (finalecheck=warn): integrity ' .. label .. ' failed')
+  G.tellAdmins('[CrewSwap] Integrity check failed (' .. label .. ') during the Home & Harbor finale; '
+    .. 'the finale is saved anyway (finalecheck=warn). See the server console.')
 end
+
+CS.onSavePlayersPre[#CS.onSavePlayersPre + 1] = function() checkAroundSave('pre-save') end
+CS.onSavePlayersPost[#CS.onSavePlayersPost + 1] = function() checkAroundSave('post-save') end
 
 -- ---------- block the write ----------
 
@@ -326,6 +365,7 @@ end
 -- the last good save the way vanilla's failed-round branch does (server MPC.cs:455-458).
 -- SaveGame returned before it reset GameSession.DataPath, which is the same path anyway.
 P.patch('crewswap.safety.revert', 'Barotrauma.Networking.GameServer', 'EndGame', nil, safe('revert', function()
+  CS.finalePending = false   -- the finale (if any) ends with this EndGame
   local blocked = CS.saveBlocked
   CS.saveBlocked, CS.blockSave = false, false
   if not blocked then return end
@@ -397,7 +437,8 @@ end, Hook.HookMethodType.Before)
 
 local ST = require('crewswap.server.selftest')
 ST.add('safety-patches', function()
-  for _, id in ipairs({ 'crewswap.safety.kill', 'crewswap.safety.fire', 'crewswap.safety.discard', 'crewswap.safety.save',
+  for _, id in ipairs({ 'crewswap.safety.kill', 'crewswap.safety.fire', 'crewswap.safety.discard', 'crewswap.safety.leftcrew',
+                        'crewswap.safety.save',
                         'crewswap.safety.campaignsave', 'crewswap.safety.skipprobe', 'crewswap.safety.revert',
                         'crewswap.safety.load.pre', 'crewswap.safety.load', 'crewswap.safety.lobby' }) do
     if P.errors[id] ~= nil then return false, id .. ': ' .. P.errors[id] end

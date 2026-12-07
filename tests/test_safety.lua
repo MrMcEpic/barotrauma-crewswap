@@ -559,4 +559,113 @@ return {
     pre(); post()
     t.eq(CS.blockSave, false)
   end,
+  ['safety: leftcrew patch target and signature'] = function(t)
+    world()
+    local l = W.patches['crewswap.safety.leftcrew']
+    t.eq(l.class, 'Barotrauma.CrewManager'); t.eq(l.method, 'RemoveCharacter'); t.eq(l.when, 'B')
+    t.eq(table.concat(l.types, ','), 'Barotrauma.Character,System.Boolean,System.Boolean,System.Boolean,System.Boolean')
+  end,
+  ['safety: a roster bot removed with its info is a legit removal, in both DLC modes'] = function(t)
+    local F = require('fakes')
+    for _, dlc in ipairs({ false, true }) do
+      world(); F.dlc(dlc)
+      roundStart()
+      local leaver = W.roster[1]
+      local bot = { Info = leaver, Name = 'Bot1', IsHuman = true, TeamID = 1, Removed = false, IsDead = false }
+      call('crewswap.safety.leftcrew', W.campaign.CrewManager, { character = bot, removeInfo = true })
+      table.remove(W.roster, 1)
+      pre(); post()
+      t.eq(CS.blockSave, false, 'dlc ' .. tostring(dlc))
+      t.ok(logHas('Bot1 left the crew'))
+    end
+  end,
+  ['safety: leftcrew notes nothing for removeInfo=false, a non-roster NPC, a dead or removed body'] = function(t)
+    local F = require('fakes')
+    for _, dlc in ipairs({ false, true }) do
+      local cases = {
+        function(bot) return { character = bot, removeInfo = false } end,
+        function(bot) bot.Info = info(99, 'Outsider'); return { character = bot, removeInfo = true } end,
+        function(bot) bot.IsDead = true; return { character = bot, removeInfo = true } end,
+        function(bot) bot.Removed = true; return { character = bot, removeInfo = true } end,
+        function() return { character = nil, removeInfo = true } end,
+      }
+      for i, mk in ipairs(cases) do
+        world(); F.dlc(dlc)
+        roundStart()
+        local bot = { Info = W.roster[1], Name = 'Bot1', IsHuman = true, TeamID = 1, Removed = false, IsDead = false }
+        call('crewswap.safety.leftcrew', W.campaign.CrewManager, mk(bot))
+        table.remove(W.roster, 1)
+        pre()
+        t.eq(CS.blockSave, true, 'case ' .. i .. ' dlc ' .. tostring(dlc))
+      end
+    end
+  end,
+  ['safety: leftcrew still notes during a lockdown, but not without a campaign'] = function(t)
+    world()
+    roundStart()
+    CS.lockdown = true; CS.active = false
+    local bot = { Info = W.roster[1], Name = 'Bot1', Removed = false, IsDead = false }
+    call('crewswap.safety.leftcrew', W.campaign.CrewManager, { character = bot, removeInfo = true })
+    CS.lockdown = false; CS.active = true
+    table.remove(W.roster, 1)
+    pre()
+    t.eq(CS.blockSave, false)
+    world()
+    roundStart()
+    local cm = W.campaign.CrewManager
+    local bot2 = { Info = W.roster[1], Name = 'Bot1', Removed = false, IsDead = false }
+    W.campaign = nil
+    call('crewswap.safety.leftcrew', cm, { character = bot2, removeInfo = true })
+    t.ok(not logHas('left the crew'))
+  end,
+  ['safety: leftcrew notes reset at round start'] = function(t)
+    world()
+    roundStart()
+    local bot = { Info = W.roster[1], Name = 'Bot1', Removed = false, IsDead = false }
+    call('crewswap.safety.leftcrew', W.campaign.CrewManager, { character = bot, removeInfo = true })
+    roundStart()   -- new round, bot1 still in the roster
+    table.remove(W.roster, 1)
+    pre()
+    t.eq(CS.blockSave, true)
+  end,
+  -- ---------- the Home & Harbor finale (finalecheck) ----------
+  ['safety: finale save with finalecheck=warn is written and only the admins are told'] = function(t)
+    local F = require('fakes')
+    world(); F.dlc(true)
+    local told = {}
+    _G.ClientPermissions = { ManageSettings = 8 }
+    Game.SendDirectChatMessage = function(_, text, _, _, c) told[#told + 1] = { c = c, text = text } end
+    local admin = { Name = 'Root', HasPermission = function() return true end }
+    local player = { Name = 'Ann', HasPermission = function() return false end }
+    Client.ClientList = { admin, player }
+    CS.config = { toggles = { finalecheck = 'warn' } }
+    roundStart()
+    CS.finalePending = true
+    table.remove(W.roster, 1)   -- Bot1 gone without a legit note: the check fails
+    pre(); post()
+    t.eq(CS.blockSave, false)
+    t.eq(blocked(save()), false)
+    t.ok(logHas('INTEGRITY FAIL (pre-save): missing sid11'))
+    t.ok(logHas('finale save NOT blocked'))
+    t.eq(#W.chat, 0, 'no public chat line in warn mode')
+    t.eq(#told, 2); t.eq(told[1].c, admin); t.ok(told[1].text:find('finalecheck=warn', 1, true))
+    call('crewswap.safety.revert')
+    t.eq(CS.finalePending, false); t.eq(#W.loads, 0); t.eq(CS.lockdown, false)
+  end,
+  ['safety: finale save with finalecheck=block, outside the finale, or without the DLC is blocked'] = function(t)
+    local F = require('fakes')
+    for _, case in ipairs({ { dlc = true, pending = true, mode = 'block' }, { dlc = true, pending = false, mode = 'warn' },
+                            { dlc = false, pending = true, mode = 'warn' } }) do
+      world(); F.dlc(case.dlc)
+      CS.config = { toggles = { finalecheck = case.mode } }
+      roundStart()
+      CS.finalePending = case.pending
+      table.remove(W.roster, 1)
+      pre()
+      local label = case.mode .. ' pending ' .. tostring(case.pending) .. ' dlc ' .. tostring(case.dlc)
+      t.eq(CS.blockSave, true, label)
+      t.ok(#W.chat >= 1, 'public alarm line: ' .. label)
+      t.eq(blocked(save()), true, label)
+    end
+  end,
 }

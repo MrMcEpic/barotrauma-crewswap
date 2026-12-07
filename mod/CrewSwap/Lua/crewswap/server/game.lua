@@ -7,7 +7,8 @@ if not SERVER then return end
 local G = {}
 
 -- Readers test `toggles.offlinebots ~= false`, so a table without the key means on.
-G.DEFAULT_TOGGLES = { pool = 'shared', protect = true, offlinebots = true }
+G.DEFAULT_TOGGLES = { pool = 'shared', protect = true, offlinebots = true,
+  owncharacters = 'refuse', dwellerwallet = 'bank', claimedbots = 'allow', finalecheck = 'warn' }
 
 -- CLR collections arrive as copied tables (List<T>), as iterator functions (converted
 -- IEnumerables) or as userdata enumerables (e.g. a LINQ Concat); always returns an array.
@@ -113,16 +114,29 @@ end
 -- The client's home body, looked up live rather than cached (survives respawns and mid-round joins).
 -- A living body wins over a corpse of the same info: a vanilla respawn reuses the info for a new
 -- body without despawning the old corpse (RespawnManager.cs:369-379).
+-- Home & Harbor: a living body that is not Team1 (an outpost dweller) is nobody's home; the
+-- client then has no home body at all (callers take their no-home branches).
+local notCrewLogged = {}   -- [CharacterInfo.ID] = true once logged
 function G.homeBodyOf(client)
   local campaign = G.campaign()
   if campaign == nil then return nil end
   local ccd = campaign:GetClientCharacterData(client)
   if ccd == nil or ccd.CharacterInfo == nil then return nil end
   local info = ccd.CharacterInfo
+  local team1Only = CS.dlc ~= nil and CS.dlc.homeHarbor == true
   local corpse
   for _, ch in ipairs(G.list(Character.CharacterList)) do
     if ch.Info == info and not ch.Removed then
-      if not ch.IsDead then return ch end
+      if not ch.IsDead then
+        if team1Only and ch.TeamID ~= CharacterTeamType.Team1 then
+          if not notCrewLogged[info.ID] then
+            notCrewLogged[info.ID] = true
+            print('[CrewSwap] home ' .. tostring(ch.Name) .. ' is not crew (team ' .. tostring(ch.TeamID) .. ')')
+          end
+          return nil
+        end
+        return ch
+      end
       corpse = corpse or ch
     end
   end
@@ -178,6 +192,13 @@ function G.announce(text) Game.SendMessage(text, ChatMessageType.Server) end
 
 function G.isAdmin(client) return client:HasPermission(ClientPermissions.ManageSettings) == true end
 
+-- A chat line for the connected admins only.
+function G.tellAdmins(text)
+  for _, c in ipairs(G.clients()) do
+    if G.isAdmin(c) then G.tell(c, text) end
+  end
+end
+
 local Timing = LuaUserData.CreateStatic('Barotrauma.Timing')
 function G.now() return Timing.TotalTime end
 
@@ -185,7 +206,7 @@ function G.now() return Timing.TotalTime end
 local RespawnMode = LuaUserData.CreateEnumTable('Barotrauma.Networking.RespawnMode')
 function G.isPermadeath() return Game.ServerSettings.RespawnMode == RespawnMode.Permadeath end
 
--- Pool/protect/offlinebots toggles: CS.config.toggles, loaded from <SaveFolder>/CrewSwap/config.txt by server/admin.lua.
+-- Pool/protect/offlinebots and Home & Harbor toggles: CS.config.toggles, loaded from <SaveFolder>/CrewSwap/config.txt by server/admin.lua.
 function G.toggles()
   local cfg = CS.config
   return (cfg ~= nil and cfg.toggles ~= nil) and cfg.toggles or G.DEFAULT_TOGGLES

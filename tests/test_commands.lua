@@ -61,10 +61,10 @@ return {
   end,
   ['config round trip'] = function(t)
     local s = C.configEncode({ pool = 'own', protect = false })
-    t.eq(s, 'pool=own\nprotect=off\nofflinebots=on\n')
+    t.eq(s, 'pool=own\nprotect=off\nofflinebots=on\nowncharacters=refuse\ndwellerwallet=bank\nclaimedbots=allow\nfinalecheck=warn\n')
     local d = C.configDecode(s)
     t.eq(d.pool, 'own'); t.eq(d.protect, false); t.eq(d.offlinebots, true)
-    t.eq(C.configEncode({ pool = 'shared', protect = true, offlinebots = false }), 'pool=shared\nprotect=on\nofflinebots=off\n')
+    t.eq(C.configEncode({ pool = 'shared', protect = true, offlinebots = false }), 'pool=shared\nprotect=on\nofflinebots=off\nowncharacters=refuse\ndwellerwallet=bank\nclaimedbots=allow\nfinalecheck=warn\n')
     t.eq(C.configDecode('pool=shared\nprotect=on\nofflinebots=off\n').offlinebots, false)
   end,
   ['config defaults on garbage'] = function(t)
@@ -98,5 +98,64 @@ return {
     local r, why = C.findByName(list, 'zzz'); t.eq(r, nil); t.eq(why, 'none')
     local r2, why2 = C.findByName({ { name = 'A' }, { name = 'a' } }, 'a'); t.eq(r2, nil); t.eq(why2, 'ambiguous')
     t.eq(C.findByName(list, 'Kim Leeso').name, 'Kim Leeson', 'unique prefix')
+  end,
+  ['Home & Harbor settings parse every choice, case-insensitively'] = function(t)
+    local all = { owncharacters = { 'refuse', 'allow' }, dwellerwallet = { 'bank', 'mover', 'refuse' },
+                  claimedbots = { 'allow', 'claimant' }, finalecheck = { 'warn', 'block' } }
+    for key, values in pairs(all) do
+      for _, v in ipairs(values) do
+        local c = C.parse('!crewswap ' .. key .. ' ' .. v)
+        t.eq(c.op, key); t.eq(c.value, v)
+        t.eq(C.parse('!crewswap ' .. key:upper() .. ' ' .. v:upper()).value, v)
+      end
+      local bad = C.parse('!crewswap ' .. key .. ' maybe')
+      t.eq(bad.op, 'error'); t.eq(bad.text, '[CrewSwap] Usage: !crewswap ' .. key .. ' ' .. table.concat(values, '|'))
+      t.eq(C.parse('!crewswap ' .. key).op, 'error')
+      t.eq(C.parse('!crewswap ' .. key .. ' ' .. values[1] .. ' extra').op, 'error')
+      t.ok(C.parse('!crewswap nope').text:find(key .. ' ' .. table.concat(values, '|'), 1, true), 'general usage lists ' .. key)
+    end
+  end,
+  ['Home & Harbor settings default to the plan defaults'] = function(t)
+    t.eq(C.DEFAULTS.owncharacters, 'refuse'); t.eq(C.DEFAULTS.dwellerwallet, 'bank')
+    t.eq(C.DEFAULTS.claimedbots, 'allow'); t.eq(C.DEFAULTS.finalecheck, 'warn')
+    local d = C.configDecode('pool=own\nprotect=off\nofflinebots=off\n')
+    t.eq(d.owncharacters, 'refuse'); t.eq(d.dwellerwallet, 'bank'); t.eq(d.claimedbots, 'allow'); t.eq(d.finalecheck, 'warn')
+    t.eq(C.configDecode(nil).finalecheck, 'warn')
+  end,
+  ['Home & Harbor settings round trip and ignore bad words'] = function(t)
+    local tg = { pool = 'shared', protect = true, offlinebots = true,
+                 owncharacters = 'allow', dwellerwallet = 'refuse', claimedbots = 'claimant', finalecheck = 'block' }
+    local s = C.configEncode(tg)
+    t.eq(s, 'pool=shared\nprotect=on\nofflinebots=on\nowncharacters=allow\ndwellerwallet=refuse\nclaimedbots=claimant\nfinalecheck=block\n')
+    local d = C.configDecode(s)
+    for k, v in pairs(tg) do t.eq(d[k], v, k) end
+    local g = C.configDecode('dwellerwallet=keep\nowncharacters=on\nclaimedbots=\nfinalecheck=Block\n')
+    t.eq(g.dwellerwallet, 'bank'); t.eq(g.owncharacters, 'refuse'); t.eq(g.claimedbots, 'allow'); t.eq(g.finalecheck, 'warn')
+    t.eq(C.configEncode({ pool = 'own', dwellerwallet = 'nonsense' }):match('dwellerwallet=(%a+)'), 'bank')
+    t.eq(C.choice(nil, 'claimedbots'), 'allow')
+  end,
+  ['status text: Home & Harbor settings only when the DLC is on'] = function(t)
+    local tg = C.defaults()
+    local off = C.statusText(tg, { active = true })
+    t.eq(off, '[CrewSwap] CrewSwap is active. Crew pool: shared. Home protection: on. Offline players: AI bots.')
+    local off2 = C.statusText(tg, { active = true, dlc = false })
+    t.eq(off2, off)
+    local on = C.statusText(tg, { active = true, dlc = true })
+    t.eq(on, off .. " Home & Harbor: Players' own characters to the outpost: refused."
+      .. " An outpost dweller's wallet: goes to the bank."
+      .. ' Claimed bots to the outpost: any manager (the claimant is told).'
+      .. ' Integrity check before the finale: warns admins.')
+    tg.owncharacters, tg.dwellerwallet, tg.claimedbots, tg.finalecheck = 'allow', 'mover', 'claimant', 'block'
+    local on2 = C.statusText(tg, { active = true, dlc = true })
+    t.ok(on2:find('allowed when nobody is playing them.', 1, true), on2)
+    t.ok(on2:find('goes to the player who moved them.', 1, true), on2)
+    t.ok(on2:find('only the claimant or an admin.', 1, true), on2)
+    t.ok(on2:find('blocks the save and reloads.', 1, true), on2)
+    tg.dwellerwallet = 'refuse'
+    t.ok(C.statusText(tg, { dlc = true }):find('must be empty first.', 1, true))
+    -- an old toggles table without the keys shows the defaults
+    t.ok(C.statusText({ pool = 'shared', protect = true }, { dlc = true }):find('refused.', 1, true))
+    -- a FAIL wins, DLC or not
+    t.ok(C.statusText(tg, { dlc = true, failReason = 'x' }):find('^%[CrewSwap%] CrewSwap is off: x'))
   end,
 }

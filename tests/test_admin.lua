@@ -57,7 +57,15 @@ local function world(opts)
   return A
 end
 
+local function A_LABEL(key, v, dlc)
+  local A = package.loaded['crewswap.server.admin']
+  return A.DLC_LABELS[key][v] .. (dlc and '' or A.DLC_ONLY_NOTE)
+end
+
 local function chat(text, c) return W.hooks['chatMessage/crewswap.cmd'](text, c) end
+local DLC_DEFAULTS = 'owncharacters=refuse\ndwellerwallet=bank\nclaimedbots=allow\nfinalecheck=warn\n'
+local CHOICES = { owncharacters = { 'refuse', 'allow' }, dwellerwallet = { 'bank', 'mover', 'refuse' },
+                  claimedbots = { 'allow', 'claimant' }, finalecheck = { 'warn', 'block' } }
 
 return {
   ['non-command chat is left alone'] = function(t)
@@ -95,7 +103,7 @@ return {
     world()
     chat('!crewswap protect off', client('A', 'a', true))
     t.eq(CS.config.toggles.protect, false)
-    t.eq(W.files['/save/CrewSwap/config.txt'], 'pool=shared\nprotect=off\nofflinebots=on\n')
+    t.eq(W.files['/save/CrewSwap/config.txt'], 'pool=shared\nprotect=off\nofflinebots=on\n' .. DLC_DEFAULTS)
     t.eq(W.files['/save/CrewSwap/config.txt.tmp'], nil, 'tmp moved')
     t.eq(W.broadcasts, 1)
     t.eq(#W.announced, 1)
@@ -106,7 +114,7 @@ return {
     t.eq(CS.config.toggles.offlinebots, true, 'non-admin changes nothing')
     chat('!crewswap offlinebots off', client('A', 'a', true))
     t.eq(CS.config.toggles.offlinebots, false)
-    t.eq(W.files['/save/CrewSwap/config.txt'], 'pool=shared\nprotect=on\nofflinebots=off\n')
+    t.eq(W.files['/save/CrewSwap/config.txt'], 'pool=shared\nprotect=on\nofflinebots=off\n' .. DLC_DEFAULTS)
     t.eq(W.announced[#W.announced], "[CrewSwap] Offline players' characters will no longer spawn, from the next round.")
     chat('!crewswap offlinebots on', client('A', 'a', true))
     t.eq(CS.config.toggles.offlinebots, true)
@@ -116,7 +124,7 @@ return {
     world({ config = 'pool=shared\nprotect=on\nofflinebots=off\n' })
     t.eq(CS.config.toggles.offlinebots, false)
     chat('!crewswap pool own', client('A', 'a', true))
-    t.eq(W.files['/save/CrewSwap/config.txt'], 'pool=own\nprotect=on\nofflinebots=off\n')
+    t.eq(W.files['/save/CrewSwap/config.txt'], 'pool=own\nprotect=on\nofflinebots=off\n' .. DLC_DEFAULTS)
   end,
   ['defaults (no file) have offline bots on'] = function(t)
     world()
@@ -220,5 +228,78 @@ return {
     t.eq(A.save(), true)
     t.eq(W.dirs and W.dirs[1], '/save/CrewSwap')
     for _, n in ipairs(W.registered or {}) do t.ok(not n:find('Barotrauma.IO', 1, true), n) end
+  end,
+  ['Home & Harbor settings default to the plan defaults'] = function(t)
+    world()
+    local tg = CS.config.toggles
+    t.eq(tg.owncharacters, 'refuse'); t.eq(tg.dwellerwallet, 'bank')
+    t.eq(tg.claimedbots, 'allow'); t.eq(tg.finalecheck, 'warn')
+  end,
+  ['Home & Harbor settings are admin-only, persisted, announced and need no state broadcast'] = function(t)
+    local F = require('fakes')
+    for _, dlc in ipairs({ true, false }) do
+      for key, values in pairs(CHOICES) do
+        for _, v in ipairs(values) do
+          world(); F.dlc(dlc)
+          chat('!crewswap ' .. key .. ' ' .. v, client('B', 'b', false))
+          t.eq(W.told[1].text, '[CrewSwap] Only admins can change CrewSwap settings.')
+          t.eq(W.files['/save/CrewSwap/config.txt'], nil)
+          chat('!crewswap ' .. key .. ' ' .. v:upper(), client('A', 'a', true))
+          t.eq(CS.config.toggles[key], v, key .. ' ' .. v)
+          local file = W.files['/save/CrewSwap/config.txt']
+          t.ok(file:find('\n' .. key .. '=' .. v .. '\n', 1, true), file)
+          t.eq(commands.configDecode(file)[key], v)
+          t.eq(W.announced[#W.announced], '[CrewSwap] ' .. A_LABEL(key, v, dlc))
+          t.eq(W.broadcasts, 0, 'no broadcast')
+        end
+      end
+    end
+  end,
+  ['Home & Harbor settings: the announcement says they need the DLC only when it is off'] = function(t)
+    local F = require('fakes')
+    world(); F.dlc(false)
+    chat('!crewswap owncharacters allow', client('A', 'a', true))
+    t.ok(W.announced[1]:find('only while the Home & Harbor DLC is enabled', 1, true), W.announced[1])
+    world(); F.dlc(true)
+    chat('!crewswap owncharacters allow', client('A', 'a', true))
+    t.ok(not W.announced[1]:find('only while', 1, true), W.announced[1])
+    t.ok(W.announced[1]:find('new character', 1, true), W.announced[1])
+  end,
+  ['Home & Harbor settings load from the file and survive another change'] = function(t)
+    world({ config = 'pool=own\nprotect=on\nofflinebots=on\nowncharacters=allow\ndwellerwallet=mover\nclaimedbots=claimant\nfinalecheck=block\n' })
+    local tg = CS.config.toggles
+    t.eq(tg.owncharacters, 'allow'); t.eq(tg.dwellerwallet, 'mover')
+    t.eq(tg.claimedbots, 'claimant'); t.eq(tg.finalecheck, 'block')
+    chat('!crewswap protect off', client('A', 'a', true))
+    t.eq(W.files['/save/CrewSwap/config.txt'],
+      'pool=own\nprotect=off\nofflinebots=on\nowncharacters=allow\ndwellerwallet=mover\nclaimedbots=claimant\nfinalecheck=block\n')
+  end,
+  ['an old config without the Home & Harbor settings keeps their defaults'] = function(t)
+    world({ config = 'pool=own\nprotect=off\nofflinebots=off\n' })
+    local tg = CS.config.toggles
+    t.eq(tg.pool, 'own'); t.eq(tg.offlinebots, false)
+    t.eq(tg.owncharacters, 'refuse'); t.eq(tg.dwellerwallet, 'bank')
+    t.eq(tg.claimedbots, 'allow'); t.eq(tg.finalecheck, 'warn')
+  end,
+  ['bad Home & Harbor setting values give the usage to the admin'] = function(t)
+    world()
+    local a = client('A', 'a', true)
+    chat('!crewswap dwellerwallet keep', a)
+    t.eq(W.told[1].text, '[CrewSwap] Usage: !crewswap dwellerwallet bank|mover|refuse')
+    t.eq(CS.config.toggles.dwellerwallet, 'bank')
+    t.eq(W.files['/save/CrewSwap/config.txt'], nil)
+  end,
+  ['status shows the Home & Harbor settings only with the DLC on'] = function(t)
+    local F = require('fakes')
+    world(); F.dlc(false)
+    chat('!crewswap status', client('B', 'b', false))
+    t.ok(not W.told[1].text:find('Home & Harbor', 1, true), W.told[1].text)
+    world({ config = 'owncharacters=allow\nfinalecheck=block\n' }); F.dlc(true)
+    chat('!crewswap status', client('B', 'b', false))
+    local s = W.told[1].text
+    t.ok(s:find('Home & Harbor:', 1, true), s)
+    t.ok(s:find("Players' own characters to the outpost: allowed when nobody is playing them.", 1, true), s)
+    t.ok(s:find('Integrity check before the finale: blocks the save and reloads.', 1, true), s)
+    t.ok(s:find("An outpost dweller's wallet: goes to the bank.", 1, true), s)
   end,
 }

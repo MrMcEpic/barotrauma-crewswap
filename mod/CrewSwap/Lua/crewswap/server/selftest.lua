@@ -59,6 +59,21 @@ M.add('version-gate', function()
   return true
 end)
 
+-- The start-up gate decided the DLC mode, and the Home & Harbor types resolve exactly when it
+-- said the DLC is on.
+M.add('dlc-mode', function()
+  local d = CS.dlc
+  if type(d) ~= 'table' or type(d.homeHarbor) ~= 'boolean' then return false, 'CS.dlc was not set by the start-up gate' end
+  local resolves = true
+  for _, name in ipairs(require('crewswap.core.version').HH_TYPES) do
+    if not pcall(LuaUserData.RegisterType, name) then resolves = false end
+  end
+  if resolves ~= d.homeHarbor then
+    return false, 'Home & Harbor types resolve: ' .. tostring(resolves) .. ', DLC mode: ' .. tostring(d.homeHarbor)
+  end
+  return true
+end)
+
 -- `{}` reached Hook.Patch as an empty string[] (a zero-parameter method), for every such patch.
 M.ZERO_ARG = { 'crewswap.safety.lobby', 'crewswap.restore', 'crewswap.restore.post', 'crewswap.wallets.init' }
 M.add('patch-zeroarg', function()

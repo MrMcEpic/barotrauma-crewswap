@@ -351,4 +351,62 @@ return {
     t.ok(SW.request(w.ann, w.b1, 'net'))
     t.eq(CS.reg.chars[CS.sidOfInfo(w.b1.Info)].owner, nil)
   end,
+  ['homeBodyOf: with Home & Harbor a living non-Team1 body is nobody\'s home (logged once)'] = function(t)
+    for _, dlc in ipairs({ true, false }) do
+      local G = world(); local w = crew(); F.dlc(dlc)
+      local corpse = ai{ id = 4, name = 'AnnCorpse', IsDead = true }
+      corpse.Info = w.home.Info
+      Character.CharacterList = { corpse, w.b1, w.home }
+      w.home.TeamID = CharacterTeamType.FriendlyNPC
+      local lines, realPrint = {}, print
+      print = function(s) lines[#lines + 1] = s end
+      local a, b = G.homeBodyOf(w.ann), G.homeBodyOf(w.ann)
+      print = realPrint
+      if dlc then
+        t.eq(a, nil); t.eq(b, nil)
+        t.eq(#lines, 1); t.ok(lines[1]:find('home AnnHome is not crew (team 3)', 1, true), lines[1])
+        w.home.TeamID = CharacterTeamType.Team1
+        t.eq(G.homeBodyOf(w.ann), w.home)
+      else
+        t.eq(a, w.home, 'vanilla mode unchanged'); t.eq(#lines, 0)
+      end
+    end
+  end,
+  ['roster changes: marked only with Home & Harbor while active, flushed once per tick'] = function(t)
+    for _, dlc in ipairs({ false, true }) do
+      local _, SW = world(); local w = crew(); F.dlc(dlc)
+      hello(w.ann, BUILD, true)
+      local function states() local n = 0; for _, s in ipairs(W.sent) do if s.m.name == 'crewswap.state' then n = n + 1 end end; return n end
+      local before = states()
+      SW.rosterChanged(); SW.rosterChanged()
+      t.eq(CS.stateDirty, dlc, 'dlc ' .. tostring(dlc))
+      W.hooks['think/crewswap.state.flush']()
+      W.hooks['think/crewswap.state.flush']()
+      t.eq(states() - before, dlc and 1 or 0, 'one broadcast, dlc ' .. tostring(dlc))
+      t.eq(CS.stateDirty, false)
+      CS.active = false
+      SW.rosterChanged()
+      t.eq(CS.stateDirty, false, 'not while inactive')
+    end
+  end,
+  ['roster changes: postfixes on CrewManager.AddCharacter and RemoveCharacter, typed'] = function(t)
+    world(); F.dlc(true)
+    local rec = {}
+    Hook.Patch = function(id, class, method, types, fn, when) rec[id] = { class = class, method = method, types = types, fn = fn, when = when } end
+    package.loaded['crewswap.server.switch'] = nil
+    package.loaded['crewswap.server.patch'] = nil
+    local realPrint = print; print = function() end
+    local SW = require('crewswap.server.switch')
+    print = realPrint
+    local a, r = rec['crewswap.roster.add'], rec['crewswap.roster.remove']
+    t.eq(a.class, 'Barotrauma.CrewManager'); t.eq(a.method, 'AddCharacter'); t.eq(a.when, 'A')
+    t.eq(table.concat(a.types, ','), 'Barotrauma.Character,System.Boolean,System.Boolean')
+    t.eq(r.method, 'RemoveCharacter'); t.eq(r.when, 'A')
+    t.eq(table.concat(r.types, ','), 'Barotrauma.Character,System.Boolean,System.Boolean,System.Boolean,System.Boolean')
+    CS.stateDirty = false
+    a.fn(nil, {}); t.eq(CS.stateDirty, true)
+    CS.stateDirty = false
+    r.fn(nil, {}); t.eq(CS.stateDirty, true)
+    t.ok(SW.flushState ~= nil)
+  end,
 }

@@ -69,4 +69,16 @@ function F.ccd(o)
   return cd
 end
 
+-- Sets the DLC mode the start-up gate decides (server/main.lua) on the global CS, creating CS
+-- when a test has none yet. on = Home & Harbor enabled. Returns CS.dlc.
+function F.dlc(on)
+  _G.CS = _G.CS or {}
+  if on then
+    CS.dlc = { homeHarbor = true, version = '1.28.1.0', name = 'Home & Harbor Expansion' }
+  else
+    CS.dlc = { homeHarbor = false }
+  end
+  return CS.dlc
+end
+
 return F

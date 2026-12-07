@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<contentpackage name="CrewSwap" modversion="0.11.0" gameversion="1.15.33.2" corepackage="false" steamworkshopid="3827463751">
+<contentpackage name="CrewSwap" modversion="0.11.0" gameversion="1.15.34.1" corepackage="false" steamworkshopid="3827463751">
   <!-- Optional on purpose: a missing hard dependency makes the game refuse to enable CrewSwap, and a
        player without LuaCs must still be able to join and play vanilla. It only orders the mod list:
        order="Below" puts CrewSwap below LuaCs (LuaCs listed first). "Above" would do the opposite. -->

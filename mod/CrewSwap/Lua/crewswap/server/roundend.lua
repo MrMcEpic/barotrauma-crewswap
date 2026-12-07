@@ -172,8 +172,12 @@ P.patch('crewswap.crewset', 'Barotrauma.GameSession', 'GetSessionCrewCharacters'
     if campaign == nil then return end
     local result = p.ReturnValue
     local changed = false
+    -- Home & Harbor: only Team1 bodies, so a player's character that somehow became
+    -- an outpost dweller (FriendlyNPC) is never offered as crew again.
+    local team1Only = CS.dlc ~= nil and CS.dlc.homeHarbor == true
     for _, ch in ipairs(G.list(Character.CharacterList)) do
       if not gone(ch) and ch.IsBot and ch.Info ~= nil and campaign:GetCharacterData(ch.Info) ~= nil
+          and (not team1Only or ch.TeamID == CharacterTeamType.Team1)
           and not result:Contains(ch) then
         result = result:Add(ch)
         changed = true

@@ -20,7 +20,7 @@ local function row(c)
 end
 
 local function char(id, o)
-  local c = { ID = id, Name = 'c' .. id, IsPlayer = false, IsDead = false, Removed = false,
+  local c = { ID = id, Name = 'c' .. id, IsPlayer = false, IsDead = false, Removed = false, IsOnPlayerTeam = true,
               types = { ['Barotrauma.Character'] = true } }
   for k, v in pairs(o or {}) do c[k] = v end
   W.entities[id] = c
@@ -196,6 +196,16 @@ return {
    local r, p = click(bot)
    t.eq(r, nil); t.eq(p.PreventExecution, nil)
    t.eq(#W.sent, 0)
+ end,
+ ['client: a click on a character not on the player team stays vanilla (no request)'] = function(t)
+   load()
+   local npc = char(7, { IsOnPlayerTeam = false })   -- e.g. a Home & Harbor outpost dweller
+   W.recv['crewswap.state'](stateMsg({ { id = 7, controller = '', free = true } }))
+   local r, p = click(npc)
+   t.eq(r, nil); t.eq(p.PreventExecution, nil)
+   W.recv['crewswap.state'](stateMsg({ { id = 7, controller = '', free = false } }))
+   r, p = click(npc)
+   t.eq(r, nil); t.eq(#W.sent, 0)
  end,
  ['client: click on a crew bot that is not Free for me asks the server, which says why; vanilla runs'] = function(t)
    load()

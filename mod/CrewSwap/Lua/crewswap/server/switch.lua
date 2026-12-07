@@ -5,6 +5,7 @@ local rules = require('crewswap.core.rules')
 local codec = require('crewswap.core.statecodec')
 local build = require('crewswap.shared.build')
 local G = require('crewswap.server.game')
+local P = require('crewswap.server.patch')
 
 local SW = {}
 
@@ -295,6 +296,33 @@ Hook.Add('client.disconnected', 'crewswap.hello.forget', safe('forget', function
 end))
 
 Hook.Add('roundStart', 'crewswap.state.rs', safe('roundStart', function() SW.broadcastState() end))
+
+-- ---------- roster changes ----------
+
+-- A crew member added or removed mid-round (Home & Harbor dweller <-> crew moves, event
+-- addtocrew) changes every client's list. The postfixes only mark the state dirty: the DLC
+-- finishes its team and list changes after these calls, so the next think tick sends it, once.
+-- Installed in both modes (for the patch audit); they act only with Home & Harbor enabled, so
+-- the vanilla path is unchanged.
+CS.stateDirty = false
+function SW.rosterChanged()
+  if CS.active and CS.dlc ~= nil and CS.dlc.homeHarbor == true then CS.stateDirty = true end
+end
+-- CrewManager.AddCharacter(Character, bool changeItemTeams, bool createNetworkEvent) (CrewManager.cs:211)
+P.patch('crewswap.roster.add', 'Barotrauma.CrewManager', 'AddCharacter',
+  { 'Barotrauma.Character', 'System.Boolean', 'System.Boolean' },
+  safe('roster.add', function() SW.rosterChanged() end), Hook.HookMethodType.After)
+-- CrewManager.RemoveCharacter(Character, bool, bool, bool, bool) (CrewManager.cs:325)
+P.patch('crewswap.roster.remove', 'Barotrauma.CrewManager', 'RemoveCharacter',
+  { 'Barotrauma.Character', 'System.Boolean', 'System.Boolean', 'System.Boolean', 'System.Boolean' },
+  safe('roster.remove', function() SW.rosterChanged() end), Hook.HookMethodType.After)
+
+function SW.flushState()
+  if not CS.stateDirty then return end
+  CS.stateDirty = false
+  SW.broadcastState()
+end
+Hook.Add('think', 'crewswap.state.flush', safe('flush', SW.flushState))
 Hook.Add('character.death', 'crewswap.state.death', safe('death', function(ch)
   if G.isCrew(ch) then SW.broadcastState() end
 end))
@@ -312,6 +340,13 @@ ST.add('ccd-api', function()
   end
   if not LuaUserData.HasMember(LuaUserData.RegisterType('Barotrauma.CrewManager'), 'RemoveCharacterInfo') then
     return false, 'CrewManager has no RemoveCharacterInfo'
+  end
+  return true
+end)
+ST.add('roster-patches', function()
+  for _, id in ipairs({ 'crewswap.roster.add', 'crewswap.roster.remove' }) do
+    if P.targets[id] == nil then return false, id .. ' was never patched' end
+    if P.errors[id] ~= nil then return false, id .. ': ' .. P.errors[id] end
   end
   return true
 end)

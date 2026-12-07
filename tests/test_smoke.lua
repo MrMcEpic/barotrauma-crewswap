@@ -5,7 +5,7 @@ end
 return {
  ['build module loads and has expectations'] = function(t)
    local b = require('crewswap.shared.build')
-   t.eq(b.EXPECT_GAME, '1.15.33'); t.eq(b.EXPECT_LUACS, '1.0.121'); t.ok(type(b.BUILD) == 'string')
+   t.eq(b.EXPECT_GAME, '1.15.34'); t.eq(b.EXPECT_LUACS, '1.0.122'); t.eq(b.EXPECT_HH, '1.28.1'); t.ok(type(b.BUILD) == 'string')
  end,
  ['filelist targets the expected game and keeps the LuaCs dependency optional'] = function(t)
    local b = require('crewswap.shared.build')

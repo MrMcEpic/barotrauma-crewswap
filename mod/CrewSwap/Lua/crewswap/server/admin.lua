@@ -1,6 +1,6 @@
--- Admin chat commands (!crewswap ...), the persisted pool/protect/offlinebots toggles and own-crew
--- ownership by hiring (the chatMessage hook suppresses the command text; ownership patches
--- CampaignMode.TryHireCharacter).
+-- Admin chat commands (!crewswap ...), the persisted toggles (pool/protect/offlinebots and the
+-- Home & Harbor settings) and own-crew ownership by hiring (the chatMessage hook suppresses the
+-- command text; ownership patches CampaignMode.TryHireCharacter).
 if not SERVER then return end
 local commands = require('crewswap.core.commands')
 local P = require('crewswap.server.patch')
@@ -18,7 +18,19 @@ local function log(s) print('[CrewSwap] admin: ' .. s) end
 local function configDir() return Game.SaveFolder .. '/CrewSwap' end
 local function configPath() return configDir() .. '/config.txt' end
 
-local function copy(t) return { pool = t.pool, protect = t.protect, offlinebots = t.offlinebots } end
+local function copy(t)
+  local out = { pool = t.pool, protect = t.protect, offlinebots = t.offlinebots }
+  for _, k in ipairs(commands.DLC_KEYS) do out[k] = t[k] end
+  return out
+end
+
+local function dlcOn() return CS.dlc ~= nil and CS.dlc.homeHarbor == true end
+
+local function dlcSettingsText(tg)
+  local out = ''
+  for _, k in ipairs(commands.DLC_KEYS) do out = out .. ' ' .. k .. '=' .. commands.choice(tg, k) end
+  return out
+end
 
 function A.load()
   local toggles
@@ -30,6 +42,7 @@ function A.load()
   local tg = CS.config.toggles
   log('config: pool=' .. tg.pool .. ' protect=' .. (tg.protect and 'on' or 'off')
     .. ' offlinebots=' .. (tg.offlinebots == false and 'off' or 'on')
+    .. dlcSettingsText(tg)
     .. (toggles and ' (from file)' or ' (defaults)'))
 end
 
@@ -45,7 +58,8 @@ function A.save()
   return ok
 end
 
-local function setToggle(client, key, value, label)
+-- noBroadcast: the setting doesn't change who is Free (the Home & Harbor settings).
+local function setToggle(client, key, value, label, noBroadcast)
   CS.config.toggles[key] = value
   local saved = A.save()
   log(tostring(client.Name) .. ' set ' .. key .. ' = ' .. tostring(value))
@@ -53,8 +67,31 @@ local function setToggle(client, key, value, label)
   if not saved then
     G.tell(client, '[CrewSwap] Could not save the setting to disk; it applies until the server restarts.')
   end
-  SW.broadcastState()   -- Free rows depend on the toggles
+  if not noBroadcast then SW.broadcastState() end   -- Free rows depend on the toggles
 end
+
+-- Announcements for the Home & Harbor settings, by key and value.
+A.DLC_LABELS = {
+  owncharacters = {
+    refuse = "Players' own characters can't be sent to the outpost.",
+    allow = "Players' own characters that nobody is playing can be sent to the outpost; "
+      .. 'their player then gets a new character.',
+  },
+  dwellerwallet = {
+    bank = "A bot sent to the outpost leaves its money in the campaign bank.",
+    mover = 'A bot sent to the outpost gives its money to the player who sent it.',
+    refuse = "A bot with money in its wallet can't be sent to the outpost.",
+  },
+  claimedbots = {
+    allow = 'Any manager can send a claimed bot to the outpost; the claimant is told.',
+    claimant = 'Only its claimant or an admin can send a claimed bot to the outpost.',
+  },
+  finalecheck = {
+    warn = 'A failed integrity check before the Home & Harbor finale only warns the admins.',
+    block = 'A failed integrity check before the Home & Harbor finale blocks the save and reloads the campaign.',
+  },
+}
+A.DLC_ONLY_NOTE = ' (Takes effect only while the Home & Harbor DLC is enabled.)'
 
 -- ---------- commands ----------
 
@@ -115,7 +152,8 @@ end
 
 function A.run(client, cmd)
   if cmd.op == 'status' then
-    G.tell(client, commands.statusText(G.toggles(), { active = CS.active == true, failReason = CS.failReason }))
+    G.tell(client, commands.statusText(G.toggles(), { active = CS.active == true, failReason = CS.failReason,
+      dlc = dlcOn() }))
     return
   end
   if not G.isAdmin(client) then G.tell(client, A.ADMIN_ONLY); return end
@@ -133,6 +171,8 @@ function A.run(client, cmd)
     setToggle(client, 'offlinebots', cmd.value, cmd.value
       and "Offline players' characters will play as AI bots from the next round."
       or "Offline players' characters will no longer spawn, from the next round.")
+  elseif commands.CHOICES[cmd.op] then
+    setToggle(client, cmd.op, cmd.value, A.DLC_LABELS[cmd.op][cmd.value] .. (dlcOn() and '' or A.DLC_ONLY_NOTE), true)
   elseif cmd.op == 'owner' then runOwner(client, cmd)
   elseif cmd.op == 'check' then runCheck(client)
   end
@@ -181,7 +221,9 @@ A.load()
 local ST = require('crewswap.server.selftest')
 ST.add('config-roundtrip', function()
   local saved = CS.config
-  CS.config = { toggles = { pool = 'own', protect = false, offlinebots = false } }
+  local probe = { pool = 'own', protect = false, offlinebots = false }
+  for _, k in ipairs(commands.DLC_KEYS) do probe[k] = commands.CHOICES[k][#commands.CHOICES[k]] end
+  CS.config = { toggles = probe }
   local ok = A.save()
   local back = ok and commands.configDecode(File.Read(configPath()))
   CS.config = saved
@@ -189,6 +231,9 @@ ST.add('config-roundtrip', function()
   if not ok then return false, 'config.txt could not be written' end
   if back.pool ~= 'own' or back.protect ~= false or back.offlinebots ~= false then
     return false, 'config did not round trip'
+  end
+  for _, k in ipairs(commands.DLC_KEYS) do
+    if back[k] ~= probe[k] then return false, 'config did not round trip (' .. k .. ')' end
   end
   return true
 end)

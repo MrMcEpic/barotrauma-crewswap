@@ -52,9 +52,28 @@ return {
  ['the port checks are registered'] = function(t)
    package.loaded['crewswap.server.selftest'] = nil
    local S = require('crewswap.server.selftest')
-   for _, name in ipairs({ 'version-gate', 'patch-zeroarg', 'patch-overloads', 'savefolder' }) do
+   for _, name in ipairs({ 'version-gate', 'dlc-mode', 'patch-zeroarg', 'patch-overloads', 'savefolder' }) do
      t.ok(S.checks[name] ~= nil, name)
    end
    t.eq(table.concat(S.ZERO_ARG, ','), 'crewswap.safety.lobby,crewswap.restore,crewswap.restore.post,crewswap.wallets.init')
+ end,
+ ['dlc-mode passes when the type probe agrees with CS.dlc, in both modes'] = function(t)
+   local F = require('fakes')
+   package.loaded['crewswap.server.selftest'] = nil
+   local S = require('crewswap.server.selftest')
+   local savedCS, savedLUD = _G.CS, _G.LuaUserData
+   local typesLoaded
+   _G.LuaUserData = { RegisterType = function(name)
+     if name:find('^HomeAndHarbor%.') and not typesLoaded then error('no such type') end
+     return {}
+   end }
+   local function run() local ok, res, why = pcall(S.checks['dlc-mode']); assert(ok, res); return res, why end
+   _G.CS = {}
+   F.dlc(false); typesLoaded = false; t.eq(run(), true)
+   F.dlc(true); typesLoaded = true; t.eq(run(), true)
+   F.dlc(true); typesLoaded = false; local r, why = run(); t.eq(r, false); t.ok(why:find('DLC mode: true', 1, true))
+   F.dlc(false); typesLoaded = true; t.eq((run()), false)
+   CS.dlc = nil; local r2, why2 = run(); t.eq(r2, false); t.ok(why2:find('not set', 1, true))
+   _G.CS, _G.LuaUserData = savedCS, savedLUD
  end,
 }

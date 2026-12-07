@@ -49,7 +49,7 @@ function M.check(startSnap, nowStores, legit)
   legit = legit or {}
   local adopted = legit.adopted or {}
   local removedOk = {}
-  for _, kind in ipairs({ 'permadead', 'fired', 'discarded' }) do
+  for _, kind in ipairs({ 'permadead', 'fired', 'discarded', 'leftcrew' }) do
     for sid in pairs(legit[kind] or {}) do removedOk[sid] = true end
   end
   local problems = {}

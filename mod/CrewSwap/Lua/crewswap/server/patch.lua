@@ -14,7 +14,7 @@ P.UNTYPED_OK = {
   'crewswap.offline.endgame',   -- same method
   'crewswap.takeover',          -- GameServer.ReadTakeOverBotMessage(IReadMessage, Client)
 }
--- Signatures patched from more than one module (game 1.15.33).
+-- Signatures patched from more than one module (game 1.15.34).
 P.SIG = {
   -- Character.KillProjSpecific(CauseOfDeathType, Affliction, bool) (server Character.cs:17)
   kill = { 'Barotrauma.CauseOfDeathType', 'Barotrauma.Affliction', 'System.Boolean' },

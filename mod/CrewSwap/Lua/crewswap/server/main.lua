@@ -30,7 +30,7 @@ end)
 
 -- Start-up gate. Needs unsandboxed server Lua (CSActive, set by the LuaCsForBarotrauma
 -- plugin from its DisableLuaSandbox setting), which is checked first and has its own message.
--- A wrong game version or an enabled DLC switches the mod off; another LuaCs version only warns.
+-- A wrong game version or an unsupported DLC switches the mod off; another LuaCs version only warns.
 local LUACS_PACKAGE = 'LuaCsForBarotrauma'
 
 -- CLR arrays arrive as tables; anything else iterable is walked with for-in.
@@ -68,6 +68,15 @@ local function dlcDir()
   return ok and d or 'DLC'
 end
 
+-- The Home & Harbor plugin types resolve only while its code is loaded (LuaCs searches the
+-- plugin load contexts; RegisterType throws for an unknown type).
+local function hhTypesLoaded()
+  for _, name in ipairs(version.HH_TYPES) do
+    if not pcall(LuaUserData.RegisterType, name) then return false end
+  end
+  return true
+end
+
 local function versionOff(why)
   return false, '[CrewSwap] OFF: version mismatch (' .. tostring(why) .. ')',
     "[CrewSwap] CrewSwap is off until it's updated for this game version (" .. tostring(why) .. ').'
@@ -88,12 +97,34 @@ local function checkStart()
   CS.versions = found
   local okVer, why, warn = version.compare(found, { game = build.EXPECT_GAME, luacs = build.EXPECT_LUACS })
   if not okVer then return versionOff(why) end
+  -- DLC mode is decided once, here: joining clients must own every enabled DLC, and the DLC's
+  -- code can't be swapped in or out without a restart.
   local root = dlcDir()
+  local hh
   for _, pkg in ipairs(packages) do
-    local okD, isDlc = pcall(version.isDlcPackage, pkg, root)
-    if not okD or isDlc then
-      return false, version.DLC_OFF .. ' (' .. tostring(pkg.Name) .. ')', version.DLC_CHAT, warn
+    local okC, kind = pcall(version.classify, pkg, root)
+    if not okC then
+      return false, version.DLC_ERROR_OFF .. ' (' .. tostring(pkg.Name) .. '): ' .. tostring(kind),
+        version.DLC_ERROR_CHAT, warn
     end
+    if kind == 'unknown-dlc' then
+      return false, version.UNKNOWN_DLC_OFF .. ' (' .. tostring(pkg.Name) .. ')', version.unknownDlcChat(pkg.Name), warn
+    end
+    if kind == 'homeharbor' then hh = pkg end
+  end
+  local typesOk = hhTypesLoaded()
+  if hh and not typesOk then return false, version.HH_NOT_LOADED, version.HH_NOT_LOADED_CHAT, warn end
+  if typesOk and not hh then return false, version.HH_NO_PACKAGE, version.HH_NO_PACKAGE_CHAT, warn end
+  if hh then
+    local v = tostring(hh.ModVersion or '')
+    CS.dlc = { homeHarbor = true, version = v, name = tostring(hh.Name) }
+    CS.versions.homeHarbor = v
+    print('[CrewSwap] Home & Harbor DLC ' .. (v ~= '' and v or 'unknown') .. ' enabled')
+    local dlcWarn = version.compareDlc(v, build.EXPECT_HH)
+    if dlcWarn then print(dlcWarn) end
+  else
+    CS.dlc = { homeHarbor = false }
+    print('[CrewSwap] no DLC enabled')
   end
   return true, nil, nil, warn
 end
@@ -112,7 +143,8 @@ CS.versionOk = true
 print('[CrewSwap] save folder: ' .. tostring(Game.SaveFolder))
 
 -- Active = right version, not locked down, a multiplayer campaign, and not Ironman.
--- Patches can't be removed, so every callback checks CS.active; this recomputes it.
+-- Patches stay installed for the server's lifetime (CrewSwap never removes them), so every callback
+-- checks CS.active; this recomputes it.
 LuaUserData.RegisterType('Barotrauma.MultiPlayerCampaign')
 local ironmanNotified = false
 -- `campaign` overrides Game.GameSession.Campaign (unset while a campaign is still loading).
@@ -146,7 +178,7 @@ end)
 
 -- Load the server modules in dependency order; ones that don't exist yet are skipped.
 local MODULES = { 'game', 'patch', 'selftest', 'spawn', 'identity', 'switch', 'offline', 'presence',
-  'roundend', 'death', 'crewdown', 'safety', 'admin' }
+  'roundend', 'death', 'crewdown', 'safety', 'admin', 'dlc' }
 local loaded = {}
 for _, name in ipairs(MODULES) do
   local mod = 'crewswap.server.' .. name

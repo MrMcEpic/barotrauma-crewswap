@@ -126,4 +126,28 @@ return {
     t.eq(ok, false)
     t.eq(table.concat(problems, ','), 'missing bot1,missing bot2,missing homeA,missing homeB')
   end,
+  ['a bot that left the crew (leftcrew) is neither missing nor unknown'] = function(t)
+    local snap = integrity.snapshot({ ccd = { 'homeA', 'homeB' }, roster = { 'bot1', 'bot2' },
+                                      table = { 'homeA', 'homeB', 'bot1', 'bot2' } })
+    local now = { ccd = { 'homeA', 'homeB' }, roster = { 'bot2' }, table = { 'homeA', 'homeB', 'bot1', 'bot2' } }
+    local ok, problems = integrity.check(snap, now, { leftcrew = { bot1 = true } })
+    t.eq(ok, true, table.concat(problems, '; '))
+    -- without the note it is the B1 alarm
+    ok, problems = integrity.check(snap, now, NONE)
+    t.eq(ok, false); t.eq(table.concat(problems, ','), 'missing bot1,unknown bot1')
+  end,
+  ['a crew member who joined and left in the same round (leftcrew) is not unknown'] = function(t)
+    -- dweller -> crew mid-round mints dw1; it goes back to the outpost before the save
+    local snap = integrity.snapshot({ ccd = { 'homeA' }, roster = { 'bot1' }, table = { 'homeA', 'bot1' } })
+    local now = { ccd = { 'homeA' }, roster = { 'bot1' }, table = { 'homeA', 'bot1', 'dw1' } }
+    local ok, problems = integrity.check(snap, now, { leftcrew = { dw1 = true } })
+    t.eq(ok, true, table.concat(problems, '; '))
+    ok, problems = integrity.check(snap, now, NONE)
+    t.eq(ok, false); t.eq(problems[1], 'unknown dw1')
+  end,
+  ['leftcrew does not excuse a duplicate'] = function(t)
+    local ok, problems = integrity.check(start(), { ccd = { 'homeA', 'homeB', 'bot1' }, roster = { 'bot1', 'bot2' } },
+      { leftcrew = { bot1 = true } })
+    t.eq(ok, false); t.eq(problems[1], 'duplicate bot1')
+  end,
 }

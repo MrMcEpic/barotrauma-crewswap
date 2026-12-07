@@ -195,6 +195,9 @@ function CSC.onClick(cm, p)
   if not Game.IsMultiplayer or Game.Client == nil then return end
   local sel = p['selection']
   if sel == nil or not LuaUserData.IsTargetType(sel, 'Barotrauma.Character') then return end
+  -- vanilla ignores these too (client CrewManager.cs:595); e.g. a row left over for a crew member
+  -- who just became a Home & Harbor outpost dweller
+  if not sel.IsOnPlayerTeam then return end
   local mine = Game.Client.Character
   if mine ~= nil and mine.ID == sel.ID then return end
   local st = CSC.state[sel.ID]

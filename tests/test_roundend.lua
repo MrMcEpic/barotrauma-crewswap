@@ -610,4 +610,19 @@ return {
     quiet(W.hooks['character.created/crewswap.wallets.created'], b5)
     t.eq(b5.Wallet.Balance, 42); t.eq(b5.Wallet.RewardDistribution, 10)
   end,
+  ['crew set: with Home & Harbor only Team1 homes are added; vanilla mode keeps any team'] = function(t)
+    local F = require('fakes')
+    for _, dlc in ipairs({ true, false }) do
+      world(); local w = crew(); F.dlc(dlc)
+      w.ann.Character = w.b1
+      w.annHome.TeamID = CharacterTeamType.FriendlyNPC   -- a home that became an outpost dweller
+      local p = { type = 3, ReturnValue = set({ w.b1, w.bobHome, w.b2 }) }
+      quiet(W.patches['crewswap.crewset'].fn, nil, p)
+      t.eq(p.ReturnValue:Contains(w.annHome), not dlc, 'dlc ' .. tostring(dlc))
+      w.annHome.TeamID = CharacterTeamType.Team1
+      local p2 = { type = 3, ReturnValue = set({ w.b1, w.bobHome, w.b2 }) }
+      quiet(W.patches['crewswap.crewset'].fn, nil, p2)
+      t.ok(p2.ReturnValue:Contains(w.annHome), 'Team1 home added, dlc ' .. tostring(dlc))
+    end
+  end,
 }
