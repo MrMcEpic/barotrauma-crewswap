@@ -7,8 +7,8 @@ recovers if something does go wrong. The admin-facing version is in
 
 The layers, from the outside in:
 
-1. **Start-up gate**: sandboxed server Lua, a wrong game version or an enabled DLC means no
-   patches at all; a different LuaCs version only logs a warning.
+1. **Start-up gate**: sandboxed server Lua, a wrong game version or an unsupported DLC means no
+   patches at all; a different LuaCs or Home & Harbor version only logs a warning.
 2. **Patch-install audit and boot probe**: any patch that fails to resolve, or a LuaCs build
    that doesn't skip a method when a patch sets `PreventExecution`, switches the mod off.
 3. **Runtime audits**: wrong-shaped bodies or an unreadable crew list switch the mod off.
@@ -17,15 +17,19 @@ The layers, from the outside in:
    blocks the write, reloads the last good save and locks the mod down.
 6. **Backups**: vanilla keeps 20 rolling backups instead of 3.
 
+With the Home & Harbor DLC, a guard in front of the DLC's crew-to-outpost moves keeps players'
+characters in the crew; see [Home & Harbor](#home--harbor).
+
 ## 1. Start-up gate
 
 Harmony patches on internal methods break when the game or LuaCs changes. CrewSwap is built and
-tested against one game version and one LuaCsForBarotrauma version, recorded in
-`shared/build.lua`. Only the game version is enforced; the LuaCs version is advisory:
+tested against one game version, one LuaCsForBarotrauma version and one Home & Harbor version,
+recorded in `shared/build.lua`. Only the game version is enforced; the other two are advisory:
 
 ```lua
-EXPECT_GAME = '1.15.33',    -- any 1.15.33.x revision
-EXPECT_LUACS = '1.0.121',   -- the LuaCsForBarotrauma package modversion, compared exactly
+EXPECT_GAME = '1.15.34',    -- any 1.15.34.x revision
+EXPECT_LUACS = '1.0.122',   -- the LuaCsForBarotrauma package modversion, compared exactly
+EXPECT_HH = '1.28.1',       -- the Home & Harbor package modversion, dotted-prefix match
 ```
 
 At load, `server/main.lua` checks, in this order:
@@ -42,11 +46,27 @@ At load, `server/main.lua` checks, in this order:
 3. **The LuaCs version.** The `ModVersion` of the enabled content package named
    `LuaCsForBarotrauma` (from `Game.GetEnabledContentPackages()`). `AssemblyInfo.GitRevision` is
    now the *game's* build revision; it is only printed (`rev ...`) for bug reports.
-4. **DLC packages.** If any enabled content package is a DLC (it declares Steam app ownership or
-   lives under the game's DLC folder), the mod stays off:
-   `[CrewSwap] OFF: a DLC content package is enabled (<name>)`. The Home & Harbor DLC can move crew
-   members out of the crew into outpost dwellers mid-round, including CrewSwap's undriven homes,
-   which CrewSwap doesn't handle yet.
+4. **DLC packages.** Every enabled content package that is a DLC (it declares Steam app ownership
+   or lives under the game's DLC folder) is classified by `core/version.classify`: Home & Harbor
+   (its Steam app id 3714450, or the name `Home & Harbor Expansion` in a `Home & Harbor` folder) or
+   an unknown DLC. Separately, the gate checks whether the DLC's types
+   (`HomeAndHarbor.Plugin`, `HomeAndHarbor.OutpostDwellerManager`) resolve. The mod stays off when:
+   - any other DLC is enabled:
+     `[CrewSwap] OFF: an unsupported DLC content package is enabled (<name>)`;
+   - Home & Harbor is enabled but its types don't resolve:
+     `[CrewSwap] OFF: Home & Harbor is enabled but its code is not loaded`;
+   - the types resolve but no Home & Harbor package is enabled:
+     `[CrewSwap] OFF: the Home & Harbor code is loaded but no Home & Harbor package is enabled (detectors disagree)`;
+   - a package can't be classified:
+     `[CrewSwap] OFF: could not classify an enabled content package (<name>): <error>`.
+
+   Otherwise it sets `CS.dlc` and prints `[CrewSwap] Home & Harbor DLC <v> enabled` or
+   `[CrewSwap] no DLC enabled`. A Home & Harbor version other than `EXPECT_HH` only adds
+   `[CrewSwap] WARNING: built for Home & Harbor <expected>, running on <v>; continuing`: the DLC's
+   code ships with the game build, and the patch audit still fails closed on a changed method. The
+   mode is fixed until the server restarts. Vanilla requires every joining player to own an
+   enabled DLC, and the DLC's code can't be loaded or unloaded at runtime without leaving stale
+   patches behind.
 
 On a game-version mismatch the console shows `[CrewSwap] OFF: version mismatch (game <v>)` (or
 `(version read failed: ...)`), and players get one chat line per round:
@@ -96,7 +116,8 @@ while a LuaCs change that does break a patch is already caught by the patch-inst
 
 Every server `Hook.Patch` goes through `P.patch` in `server/patch.lua`, which wraps it in `pcall`.
 A patch that does not resolve (a renamed method or changed signature, typically from a game hotfix,
-since the gate accepts any 1.15.33.x revision) calls `CS.fail('patch <id> (<class>.<method>): ...')`.
+since the gate accepts any 1.15.34.x revision; in Home & Harbor mode also a changed DLC method,
+`crewswap.dlc.*`) calls `CS.fail('patch <id> (<class>.<method>): ...')`.
 The console prints `patches installed: N/N` at load; anything less than all of them means the mod
 is off.
 
@@ -214,6 +235,7 @@ infoId)` during the round:
 | `permadead` | A crew death in Permadeath (postfix on `Character.KillProjSpecific`), or a home already permanently dead at the snapshot (it keeps its CCD until replaced). |
 | `fired` | Prefix on `CrewManager.FireCharacter`. |
 | `discarded` | Prefix on `MultiPlayerCampaign.DiscardClientCharacterData` (vanilla "create new character", and the CCD drop inside `TryTakeOverBot`). |
+| `leftcrew` | Prefix on `CrewManager.RemoveCharacter` (`crewswap.safety.leftcrew`, in both modes), when `removeInfo` is true, a campaign is loaded and the character is a living roster member: Home & Harbor's move of a crew bot to the outpost, and vanilla's `removefromcrew` event action (used only by tutorial content). The DLC guard also notes it before an allowed move. A prefix, because the info is already gone in a postfix. It is noted during a lockdown too. |
 | `adopted` | Permadeath adoption of a new home in `SW.switch`, and the Permadeath takeover fall-through. Allows exactly one roster-to-CCD move, including the moment vanilla briefly has it in both. |
 
 ### When it runs
@@ -225,7 +247,17 @@ infoId)` during the round:
 - **`post-save`**: after vanilla's `SavePlayers` (and after kept crew are put back), also only
   while `CS.active`;
 - **`manual`**: when an admin types `!crewswap check`;
-- **`selftest`**: the in-game selftest's `safety-runcheck` check.
+- **`selftest`**: the in-game selftest's `safety-runcheck` check;
+- **`pre-finale`**: in Home & Harbor mode, when the DLC's ending starts (quietly: a failure is
+  logged and told to the admins only).
+
+**The Home & Harbor finale.** The DLC's ending saves the campaign itself about 14 s after it
+starts (save first, then the round ends). From its start to that `EndGame`, `CS.finalePending` is
+set. With `finalecheck=warn` (the default), `S.finaleWarnOnly()` makes a failed `pre-save` or
+`post-save` check log `finale save NOT blocked (finalecheck=warn)` and tell the admins in chat,
+and the finale is saved. With `finalecheck=block` it behaves like any other save: blocked,
+reloaded and locked down. If the finale hook didn't install, every finale save is checked as
+usual (the `block` behaviour).
 
 Each problem is printed as `[CrewSwap] INTEGRITY FAIL (<label>): <problem> <sid> (<name>)`, and chat
 gets a one-line summary: `[CrewSwap] Integrity check failed (<label>): <N> problem(s), see the server
@@ -330,13 +362,48 @@ admin can load one when the check keeps failing.
 was considered. Raising vanilla's count gives the same protection with no new file handling and a restore
 path admins already know.
 
+## Home & Harbor
+
+The DLC can turn a crew member into an outpost dweller mid-round: from the outpost management UI,
+from events, and from its `crewtooutpostdweller` console command (which skips vanilla's "is a
+player" check). Unguarded, that could take a player's undriven home or an offline player's bot out
+of the crew while the player's campaign data still points at it, or take a body someone is
+playing. In Home & Harbor mode `server/dlc.lua` patches the two DLC methods every such move goes
+through (`OutpostDwellerManager.MoveCrewMemberToDweller` and `ConvertNPCToDweller`), and
+`core/dweller.decide` makes the call:
+
+- **Always refused:** a body someone is playing (crew or not) and a dead crew member.
+- **A player's own character** (an undriven home or an offline player's bot): refused by default
+  (`owncharacters=refuse`). With `allow` it may go when nobody is playing it, its player is
+  connected and CrewSwap is active; CrewSwap then drops that player's campaign data the way
+  vanilla's "new character" does (noted as `discarded`) and the player gets a fresh character. An
+  offline player's own bot is still refused, by design: its campaign data can only be dropped
+  through a connected client.
+- **A bot:** allowed, noted as `leftcrew`. Its wallet follows `dwellerwallet` (`bank`, `mover`, or
+  `refuse` while it isn't empty); a bot claimed in the `own` pool follows `claimedbots`.
+- **Anything else** (an outpost NPC, a non-crew character) is left to vanilla.
+
+A refusal skips the DLC's method and posts a `[CrewSwap]` chat line saying why; the console shows
+`dlc: refused move of <name> (<reason>)`. The guard **fails closed**: an error inside it refuses
+the move (`dlc: guard error, move refused: ...`), because a broken guard must not let a player's
+character end up both in the crew and in the outpost. It holds whenever a campaign is ours,
+including during a lockdown; in an Ironman campaign CrewSwap is off and leaves every move to
+vanilla.
+
+Two more defences: with the DLC on, a living body that is not on the crew team is never treated
+as a player's home (`G.homeBodyOf`), and the crew-down roster only takes crew-team bodies. The
+save gate needs no change: the DLC writes its data inside the campaign save, so a blocked save
+holds it back too, and the reload after an integrity alarm rebuilds it.
+
 ## Recovery summary
 
 | Symptom | Cause | What lifts it |
 |---|---|---|
 | `OFF: the server's Lua sandbox is on` | `DisableLuaSandbox` isn't `true` on the server | Set it in the server's `Data/Mods/LuaCsForBarotrauma/SettingsData.xml` and restart. |
 | `OFF: version mismatch` | The game version differs from the build, or couldn't be read | A CrewSwap release for that version. |
-| `OFF: a DLC content package is enabled` | A DLC package is enabled on the server | Disable it (DLC support is planned). |
+| `OFF: an unsupported DLC content package is enabled` | A DLC other than Home & Harbor is enabled on the server | Disable it and restart. |
+| `OFF: Home & Harbor is enabled but its code is not loaded` / `... (detectors disagree)` / `OFF: could not classify ...` | The DLC package and its code don't match, or a package couldn't be read | Check the boot log for the DLC's own errors; restart. Report the "detectors disagree" case. |
+| `WARNING: built for Home & Harbor ...` | The DLC version differs from the one tested | Nothing needed; the patch audit still guards. |
 | `WARNING: built for LuaCs ...` | The LuaCs version differs from the one tested | Nothing needed; the mod keeps running. Report it if something misbehaves. |
 | `FAIL: <reason>` | Patch, module, audit or live-list failure | Fix the cause, restart the server (`!crewswap check` can't lift it). |
 | `Integrity check failed: the round was not saved ...` | A check failed at save time | `!crewswap check`; if it keeps failing, load a backup, then `!crewswap check`. |

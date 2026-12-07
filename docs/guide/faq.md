@@ -16,16 +16,29 @@ server needs `DisableLuaSandbox=true`; players keep the default. The trade-off i
 mod on that server runs unrestricted, so only run server Lua mods you trust there. See
 [Requirements](requirements.md#the-server-needs-the-lua-sandbox-off).
 
-### Does CrewSwap work on Barotrauma 1.13.5 or with the old LuaCs?
+### Does CrewSwap work on Barotrauma 1.13.5, 1.15.33 or with the old LuaCs?
 
-Not this version. It is built for game 1.15.33 with the LuaCsForBarotrauma plugin. CrewSwap
-0.10.0-beta was the last release for game 1.13.5 with the old executable-replacing LuaCs; on 1.15
-it switches itself off with a version mismatch.
+Not this version. It is built for game 1.15.34 with the LuaCsForBarotrauma plugin (1.0.122).
+CrewSwap 0.11.0-beta was the last release for game 1.15.33, and 0.10.0-beta the last for game
+1.13.5 with the old executable-replacing LuaCs. On any other game version this release switches
+itself off with a version mismatch.
 
 ### Does it work with the Home & Harbor DLC?
 
-Not yet. While a DLC content package is enabled on the server, CrewSwap stays off and says so in
-chat. The DLC can turn crew members into outpost dwellers, which CrewSwap doesn't handle yet.
+Yes, since 0.12.0. CrewSwap guards the DLC's moves between the crew and the outposts: a
+character someone is playing, a dead crew member and (by default) a player's own character are
+never sent to an outpost, a bot's money goes to the campaign bank, and a dweller who joins the crew
+can be switched into straight away. Admins can tune this with four settings (see
+[Admin commands](admin.md#home--harbor-settings)).
+
+Some things to know:
+
+- Every player who joins a server with the DLC enabled must own it. That is a vanilla rule.
+- The dedicated server needs the `DLC/Home & Harbor` folder copied from a game install that owns
+  the DLC (see [Server install](server-install.md#home--harbor-dlc)).
+- Turning the DLC on or off needs a server restart.
+- Other DLCs aren't supported yet: with one enabled, CrewSwap stays off and says so in chat.
+- In Ironman campaigns CrewSwap is off, so the DLC works exactly as in vanilla.
 
 ### Do I have to subscribe to CrewSwap on the Workshop?
 
@@ -75,7 +88,8 @@ No. CrewSwap is for the multiplayer campaign only.
 
 ### Can I control outpost NPCs, escorts, monsters or the other team?
 
-No. Only your own crew.
+No. Only your own crew. Home & Harbor's outpost dwellers aren't crew either, but a dweller who
+joins the crew becomes a crew member you can switch into.
 
 ### Can I use a key to cycle through characters?
 

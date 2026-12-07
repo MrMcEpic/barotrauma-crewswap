@@ -82,7 +82,11 @@ The handshake is shaped around both:
 `SW.broadcastState()` sends every client that has said hello its own view of the crew: after every
 switch and release, on every round start, on any crew death (`character.death`), after a driver
 dies, around the round-end restore, after a vanilla bot takeover, after a switch that failed, and when an
-admin changes `pool`, `protect` or an owner.
+admin changes `pool`, `protect` or an owner. With Home & Harbor, a mid-round roster change (a bot
+leaving for the outpost, a dweller joining the crew, an event adding someone) marks the state
+dirty, and it is broadcast once on the next tick (`SW.flushState`), so a new crew member is
+switchable at once. The Home & Harbor settings don't change who is Free, so changing one sends
+nothing.
 `SW.sendState(client)` answers a hello. Clients that never said hello get nothing (nothing would
 read it).
 
@@ -100,6 +104,7 @@ they stay vanilla).
 ```text
  click on a row
    not multiplayer, no client, not a Character?  -> vanilla
+   not on the player team (e.g. a new dweller)?  -> vanilla (which ignores it too)
    my own current character?                     -> vanilla
    no state for it (not crew / mod not running)? -> vanilla
    not Free for me:

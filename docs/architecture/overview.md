@@ -48,10 +48,11 @@ These are failures even if switching "works":
 
 ## Constraints
 
-- **Pinned versions.** The build targets Barotrauma 1.15.33.x and was tested against one
-  LuaCsForBarotrauma version, 1.0.121 (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`).
+- **Pinned versions.** The build targets Barotrauma 1.15.34.x (built against 1.15.34.1) and
+  LuaCsForBarotrauma 1.0.122 (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`), and
+  optionally the Home & Harbor DLC 1.28.1 (`EXPECT_HH`).
   On a game-version mismatch the mod installs no patches and the campaign runs as plain vanilla; a
-  different LuaCs version only logs a warning, and the patch-install audit and boot probes are the
+  different LuaCs or Home & Harbor version only logs a warning, and the patch-install audit and boot probes are the
   guard (see [Safety](safety.md)). Because of this, nothing the mod stores may ever be *required* to load or
   play a save.
 - **Pure Lua, sandboxed on clients.** No `<Assembly>`, no `RunUnrestricted="true"`. Clients run sandboxed Lua
@@ -66,7 +67,10 @@ These are failures even if switching "works":
   that the server never sends to players. `filelist.xml` names it as an optional dependency
   (ordering CrewSwap below it), because a hard one would make the game refuse CrewSwap, and so
   the server, for a player without LuaCs.
-- **No Home & Harbor DLC yet.** With a DLC content package enabled the mod stays off.
+- **Home & Harbor is the only supported DLC.** Whether the DLC is on is decided once, at server
+  start (`CS.dlc`); turning it on or off needs a restart. In DLC mode a guard sits in front of
+  every way the DLC moves a crew member to the outpost (see [Safety](safety.md#home--harbor)).
+  Any other DLC content package keeps the mod off.
 - **The server is authoritative.** Clients only *ask*. Every decision that touches the campaign is
   made, validated and logged on the server.
 - **Admin control is in-game chat.** Many hosting setups ignore the dedicated server's stdin
@@ -132,12 +136,12 @@ touches the game*:
  shared/   build.lua          version stamp + expected game/LuaCs versions
  core/     pure Lua: plain tables in, plain tables out. No game globals. Unit-tested.
            rules  registry  mirror  placement  grace  integrity  revive
-           offline  commands  statecodec  version
+           offline  commands  statecodec  version  dweller
  server/   adapters: every server game call and every Hook.Patch
            main (autorun, version gate, CS.active)
            game (views of live objects)   patch (Hook.Patch wrapper)   selftest
            spawn  identity  switch  offline  presence  roundend  death  crewdown
-           safety  admin
+           safety  admin  dlc
  client/   main.lua (autorun): crew-list click, row styling, housekeeping, messages
 ```
 

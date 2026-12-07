@@ -438,7 +438,7 @@ footer a:hover { color: var(--fg-bright); }
 <header class="hero">
     <div class="wrap hero-grid">
         <div>
-            <p class="eyebrow"><span class="badge">BETA</span> <span>Barotrauma 1.15.33 &middot; Lua mod for Barotrauma</span></p>
+            <p class="eyebrow"><span class="badge">BETA</span> <span>Barotrauma 1.15.34 &middot; Lua mod for Barotrauma</span></p>
             <h1>CrewSwap</h1>
             <p class="tagline">Switch between your crew in Barotrauma multiplayer campaigns, the way you can in singleplayer. Click a free crew member's row in the crew list and you're driving them; the body you left goes back to being a working bot.</p>
             <div class="cta">
@@ -447,7 +447,7 @@ footer a:hover { color: var(--fg-bright); }
                 <a class="btn btn-secondary" href="https://github.com/MrMcEpic/barotrauma-crewswap">View on GitHub</a>
                 <a class="btn btn-secondary" href="https://steamcommunity.com/sharedfiles/filedetails/?id=3827463751">Steam Workshop</a>
             </div>
-            <p class="beta-note"><strong>Game 1.15:</strong> the code on <code>main</code> now targets Barotrauma 1.15.33 with the LuaCsForBarotrauma plugin, and the dedicated server needs LuaCs's <code>DisableLuaSandbox=true</code> setting (players don't). Releases up to 0.10.0 are for game 1.13.5 and switch themselves off on 1.15.</p>
+            <p class="beta-note"><strong>Game 1.15.34:</strong> CrewSwap 0.12.0 targets Barotrauma 1.15.34 with LuaCsForBarotrauma 1.0.122 and supports the Home &amp; Harbor DLC. The dedicated server needs LuaCs's <code>DisableLuaSandbox=true</code> setting (players don't). 0.11.0 is for game 1.15.33, and releases up to 0.10.0 are for game 1.13.5.</p>
             <p class="beta-note"><strong>This is a beta.</strong> The server-side logic is covered by unit tests and an automated 18-scenario run on a real dedicated server, but live switching between two or more human players hasn't been fully play-tested yet. Keep backups of campaigns you care about, and please <a href="https://github.com/MrMcEpic/barotrauma-crewswap/issues">report</a> anything odd.</p>
         </div>
         <div class="hero-art">
@@ -537,13 +537,13 @@ footer a:hover { color: var(--fg-bright); }
         <div class="req-grid">
             <div class="req">
                 <p class="label">Game</p>
-                <p class="value">Barotrauma 1.15.33.x</p>
-                <p>On any other game version CrewSwap turns itself off and the campaign carries on as plain vanilla. The Home &amp; Harbor DLC isn't supported yet: with it enabled on the server, CrewSwap stays off.</p>
+                <p class="value">Barotrauma 1.15.34.x</p>
+                <p>On any other game version CrewSwap turns itself off and the campaign carries on as plain vanilla. The Home &amp; Harbor DLC is supported; as in vanilla, every player on a Home &amp; Harbor server must own it, and a dedicated server needs the <code>DLC/Home &amp; Harbor</code> folder copied from a game install that owns it. Any other DLC keeps CrewSwap off.</p>
             </div>
             <div class="req">
                 <p class="label">Server</p>
                 <p class="value">LuaCsForBarotrauma, sandbox off</p>
-                <p><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234">Workshop item 2559634234</a> (tested with 1.0.121), with <code>DisableLuaSandbox=true</code> in the server's <code>Data/Mods/LuaCsForBarotrauma/SettingsData.xml</code>. Without it CrewSwap stays off and says why. With the sandbox off, every Lua mod on that server runs unrestricted. On another LuaCs version CrewSwap logs a warning and carries on, guarded by its patch-install audit, boot probes and runtime checks.</p>
+                <p><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234">Workshop item 2559634234</a> (tested with 1.0.122), with <code>DisableLuaSandbox=true</code> in the server's <code>Data/Mods/LuaCsForBarotrauma/SettingsData.xml</code>. Without it CrewSwap stays off and says why. With the sandbox off, every Lua mod on that server runs unrestricted. On another LuaCs version CrewSwap logs a warning and carries on, guarded by its patch-install audit, boot probes and runtime checks.</p>
             </div>
             <div class="req">
                 <p class="label">Every player who switches</p>

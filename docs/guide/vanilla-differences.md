@@ -1,10 +1,10 @@
 # Differences from vanilla
 
 Everything on this page applies **only while CrewSwap is active**: a multiplayer campaign
-round, Ironman off, a matching game version, the server's Lua sandbox off and no DLC enabled.
+round, Ironman off, a matching game version, the server's Lua sandbox off and no DLC other than Home & Harbor enabled.
 (A different LuaCs version only logs a warning; see
 [Troubleshooting](troubleshooting.md#different-luacs-version).) When CrewSwap is inactive (no
-campaign, Ironman, a version mismatch, a sandboxed server or an enabled DLC), the game plays as
+campaign, Ironman, a version mismatch, a sandboxed server or an unsupported DLC), the game plays as
 vanilla. The exceptions:
 
 - the 20-backup count (see [Saving and backups](#saving-and-backups)), which applies whenever
@@ -107,6 +107,46 @@ differences below only show up once players start moving between characters, or 
   new character. With switching, that would hand a bot's XP to the player's own character. While
   CrewSwap is active nothing is saved, and any XP saved for this from before reads as zero. A
   character always keeps its own XP.
+
+## Home & Harbor
+
+These apply when the server runs the Home & Harbor DLC. The admin settings named below are in
+[Admin commands](admin.md#home--harbor-settings).
+
+- **Some crew moves to an outpost are refused.** Every way a crew member becomes an outpost
+  dweller (the outpost management screen, DLC events, the DLC's console command) goes through
+  CrewSwap first. It **always** refuses a character someone is playing (crew or not) and a dead
+  crew member. A player's own character (their home body while they play someone else, or their
+  offline bot) stays in the crew too, unless an admin set `owncharacters allow`; even then an
+  offline player's bot is refused. Each refusal is explained in chat, for example:
+
+  ```text
+  [CrewSwap] Kim Lee can't be sent to the outpost: Alice is playing them.
+  [CrewSwap] Kim Lee can't be sent to the outpost: they're dead.
+  [CrewSwap] Kim Lee is Alice's own character and stays in the crew.
+  [CrewSwap] Kim Lee is Alice's own character and stays in the crew while Alice is offline.
+  [CrewSwap] Kim Lee is Alice's own character and stays in the crew while CrewSwap is locked down.
+  [CrewSwap] Kim Lee stays in the crew: their wallet still holds 250 mk, and this server only sends bots with an empty wallet to the outpost.
+  [CrewSwap] Kim Lee stays in the crew: they belong to Alice, and only Alice or an admin can send them to the outpost.
+  ```
+
+  The DLC may still post its own "moved to the outpost" line just before CrewSwap's refusal; the
+  character stays in the crew.
+- **A bot's money doesn't vanish.** Vanilla bots have no wallet of their own to lose, but
+  CrewSwap's bots do: when one leaves for an outpost its money goes to the campaign bank by
+  default (`dwellerwallet`).
+- **A bot sent to an outpost is a normal crew removal.** CrewSwap's integrity check counts it as
+  having left the crew, so it raises no alarm.
+- **A dweller who joins the crew can be switched into straight away.** The crew list updates for
+  everyone within about a second, and the new crew member is an ordinary Free bot. It gets a new
+  CrewSwap identity: a bot that went to an outpost and comes back is a new, unclaimed crew member
+  (its old claim and placement are not kept).
+- **Dwellers are never crew to CrewSwap**, even if one carries a player character's data.
+- **Offline players' bots count as crew for the DLC.** They are included in the DLC's crew-size
+  display and its "last crew member" rule, as vanilla counts every crew body. CrewSwap never lets
+  those bodies leave, so this does no harm.
+- **The DLC's finale is saved even if an integrity check fails** (by default, `finalecheck warn`);
+  the admins are told. With `finalecheck block` it is blocked like any other save.
 
 ## Saving and backups
 

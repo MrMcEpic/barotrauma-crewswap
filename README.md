@@ -13,10 +13,10 @@ character goes down.
 - [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3827463751)
 
 > [!IMPORTANT]
-> **Game 1.15:** the current code on `main` targets Barotrauma **1.15.33** with the
-> **LuaCsForBarotrauma** plugin, and the dedicated server needs LuaCs's `DisableLuaSandbox=true`
-> setting (players don't). CrewSwap 0.10.0 and older were built for game 1.13.5 with the old LuaCs
-> and switch themselves off on 1.15. The 1.15 port is not in a release yet; see the
+> **Game 1.15.34:** CrewSwap 0.12.0 targets Barotrauma **1.15.34** with the **LuaCsForBarotrauma**
+> plugin 1.0.122, and supports the **Home & Harbor** DLC. The dedicated server needs LuaCs's
+> `DisableLuaSandbox=true` setting (players don't). CrewSwap 0.11.0 (game 1.15.33) switches itself
+> off on 1.15.34, and 0.10.0 and older were built for game 1.13.5. See the
 > [changelog](CHANGELOG.md).
 
 > [!WARNING]
@@ -53,6 +53,11 @@ use it.
 - **Safety first.** Version check on start-up (the mod switches itself off on a game version it
   was not built for, and warns on a different LuaCs version), a patch-install audit, an end-of-round integrity check that
   refuses to write a broken save, a lockdown mode, and 20 kept campaign backups instead of 3.
+- **Home & Harbor DLC support.** Crew members can move to and from your outpost as usual, but
+  nobody's body is pulled out from under them: a character someone is playing and a dead crew
+  member never go to the outpost, players' own characters stay in the crew unless the admin
+  allows it, and a dweller who joins the crew can be switched into straight away. Four admin
+  settings decide the rest (see [Admin commands](#admin-commands)).
 - **Ironman-aware.** CrewSwap stays off in Ironman campaigns.
 - **Pure Lua, no C#.** The package ships no C#, so nobody gets a "this mod wants to run code"
   prompt because of CrewSwap, and players keep LuaCs's default sandbox. The server half needs the
@@ -66,9 +71,10 @@ for every behaviour change while the mod is active.
 
 | | Needs |
 |---|---|
-| Game | Barotrauma **1.15.33.x** |
-| Server | [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) (Workshop 2559634234, tested with **1.0.121**; other versions get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)) with **`DisableLuaSandbox=true`** set in the server's `Data/Mods/LuaCsForBarotrauma/SettingsData.xml`, plus CrewSwap |
+| Game | Barotrauma **1.15.34.x** (tested on 1.15.34.1) |
+| Server | [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) (Workshop 2559634234, tested with **1.0.122**; other versions get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)) with **`DisableLuaSandbox=true`** set in the server's `Data/Mods/LuaCsForBarotrauma/SettingsData.xml`, plus CrewSwap |
 | Every player | LuaCsForBarotrauma enabled with its **default** settings, plus CrewSwap (downloaded automatically from the server, or subscribed on the Workshop) |
+| Home & Harbor DLC (optional) | Supported (tested with 1.28.1; another version only gets a start-up warning). As in vanilla, **every player who joins must own the DLC**. A dedicated server doesn't come with it: copy the `DLC/Home & Harbor` folder from a game install that owns the DLC into the server's game folder and enable it there. |
 
 Since game 1.15, LuaCs is a normal Workshop mod (a native plugin); it no longer replaces the
 game executable and needs no launch option. CrewSwap reads the LuaCsForBarotrauma version at
@@ -76,8 +82,11 @@ start-up. LuaCs updates through the Workshop, so on any other version CrewSwap l
 `[CrewSwap] WARNING: built for LuaCs ...` line and keeps going; its patch-install audit, boot
 probes and runtime checks still switch it off if something breaks. A different **game** version
 does switch it off (`OFF: version mismatch`) until an updated release is out, and so does a
-server with the Lua sandbox on (`OFF: the server's Lua sandbox is on`) or with the Home & Harbor
-DLC enabled (not supported yet).
+server with the Lua sandbox on (`OFF: the server's Lua sandbox is on`) or with any DLC other than
+Home & Harbor enabled (`OFF: an unsupported DLC content package is enabled`).
+
+CrewSwap decides at server start whether Home & Harbor is on, so **turning the DLC on or off
+needs a server restart**.
 
 **Turning the sandbox off affects every Lua mod on that server**: they all run unrestricted.
 Only run server-side Lua mods you trust alongside CrewSwap.
@@ -119,15 +128,17 @@ and [Client installation](https://mrmcepic.github.io/barotrauma-crewswap/book/gu
    ```text
    LuaCs running state entered. Running under commit ..., CSharp is ..., Lua sandbox is disabled
    [CrewSwap] server loaded build <version>
-   [CrewSwap] running on game 1.15.33.x (rev ...), LuaCs 1.0.121
+   [CrewSwap] running on game 1.15.34.x (rev ...), LuaCs 1.0.122
+   [CrewSwap] no DLC enabled
    [CrewSwap] save folder: ...
-   [CrewSwap] admin: config: pool=shared protect=on (defaults)
+   [CrewSwap] admin: config: pool=shared protect=on offlinebots=on owncharacters=refuse dwellerwallet=bank claimedbots=allow finalecheck=warn (defaults)
    [CrewSwap] modules loaded: ...
    [CrewSwap] patches installed: N/N
    [CrewSwap] active: false
    ```
 
-   `active: false` is normal here: no campaign is loaded yet. After you load a multiplayer campaign
+   With Home & Harbor enabled, `[CrewSwap] Home & Harbor DLC <version> enabled` replaces
+   `no DLC enabled`. `active: false` is normal here: no campaign is loaded yet. After you load a multiplayer campaign
    and start a round, the console should show `[CrewSwap] round start, active: true`.
 
 ### Players
@@ -159,24 +170,29 @@ need an admin.
 
 | Command | What it does |
 |---|---|
-| `!crewswap` or `!crewswap status` | Shows whether CrewSwap is active, the crew pool mode, home protection and the offline-bots setting. |
+| `!crewswap` or `!crewswap status` | Shows whether CrewSwap is active, the crew pool mode, home protection and the offline-bots setting (plus the Home & Harbor settings when the DLC is on). |
 | `!crewswap pool shared` | Any free crew member can be taken (default). |
 | `!crewswap pool own` | Players can only switch into their own character, crew they own (hired in `own` mode, claimed by playing them first, or assigned by an admin) and crew nobody has claimed. |
 | `!crewswap protect on` | Players' own characters cannot be taken by others (default). |
 | `!crewswap protect off` | Players' own characters can be taken while they are free. |
 | `!crewswap offlinebots on` | Offline players' characters play as AI bots each round, from the next round (default). |
 | `!crewswap offlinebots off` | Offline players' characters don't spawn (vanilla behaviour), from the next round. |
+| `!crewswap owncharacters refuse\|allow` | Home & Harbor: whether players' own characters may be sent to the outpost. `refuse` (default): never. `allow`: only when nobody is playing them and their player is connected; that player then gets a new character. |
+| `!crewswap dwellerwallet bank\|mover\|refuse` | Home & Harbor: the money of a bot sent to the outpost. `bank` (default): to the campaign bank. `mover`: to the player who sent it (the bank when that's unknown). `refuse`: only bots with an empty wallet can go. |
+| `!crewswap claimedbots allow\|claimant` | Home & Harbor, `own` pool: `allow` (default): any manager can send a claimed bot to the outpost and the claimant is told. `claimant`: only the claimant or an admin can. |
+| `!crewswap finalecheck warn\|block` | Home & Harbor: a failed integrity check before the DLC's finale. `warn` (default): admins are told and the finale is saved. `block`: the save is blocked and the campaign reloads, like any other failed save. |
 | `!crewswap owner "<character>" "<player>"` | Makes a connected player the owner of a crew member (names match case-insensitively, a unique prefix is enough). |
 | `!crewswap check` | Re-runs the integrity check and lifts an integrity lockdown if it passes (it can't turn CrewSwap back on after a FAIL). |
 
-Settings are saved per server in `<save folder>/CrewSwap/config.txt`. Details in
+The four Home & Harbor settings can be set at any time but only take effect while the DLC is
+enabled. Settings are saved per server in `<save folder>/CrewSwap/config.txt`. Details in
 [Admin commands and settings](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/admin.html).
 
 ## Building from source
 
 ```sh
 lua5.2 tests/run.lua           # run the unit tests (from the repository root)
-tools/package.sh 0.9.0 beta    # writes dist/CrewSwap-0.9.0.zip with BUILD 0.9.0-beta
+tools/package.sh 0.12.0 beta   # writes dist/CrewSwap-0.12.0.zip with BUILD 0.12.0-beta
 mdbook serve                   # preview the documentation (book.toml is at the root)
 ```
 

@@ -9,7 +9,7 @@ Every server patch is installed through `P.patch(id, class, method, types, fn, w
 the first column below. "Before" is a prefix, "After" a postfix. Every patch names its parameter
 types (`{}` for a method with none); only the interface-parameter methods listed in
 `P.UNTYPED_OK` may leave them out (see [below](#interface-parameter-types-do-not-resolve)).
-All 39 server patches are installed at load. Patches are never removed, so every callback is gated on mod state: most on `CS.active`; the
+All 42 server patches are installed at load (44 with the Home & Harbor DLC). Patches are never removed, so every callback is gated on mod state: most on `CS.active`; the
 identity layer on `CS.campaignOk` (and the XML constructor / `MultiPlayerCampaign.Load` postfixes
 not at all, because they run before activity is known); the round-end restore on
 `CS.active or CS.lockdown`, so a lockdown save still gets the vanilla shape; and the
@@ -81,6 +81,7 @@ deliberately ungated, so state never sticks after a lockdown.
 | `crewswap.safety.kill` | `Barotrauma.Character.KillProjSpecific` | After | Note a Permadeath crew death as a legitimate removal. |
 | `crewswap.safety.fire` | `Barotrauma.CrewManager.FireCharacter(CharacterInfo)` | Before | Note a firing as legitimate. |
 | `crewswap.safety.discard` | `Barotrauma.MultiPlayerCampaign.DiscardClientCharacterData` | Before | Note vanilla's CCD discard ("create new character", takeovers) as legitimate. |
+| `crewswap.safety.leftcrew` | `Barotrauma.CrewManager.RemoveCharacter(Character, Boolean, Boolean, Boolean, Boolean)` | Before | When `removeInfo` is true and a campaign is loaded, note a living roster member as a legitimate `leftcrew` removal (Home & Harbor's move to the outpost; vanilla's tutorial-only `removefromcrew` event action). A prefix, because the info is already gone afterwards. Installed in both modes; gated on a campaign, not `CS.active`, so a lockdown save still accepts the roster the DLC changed. |
 | `crewswap.safety.save` | `Barotrauma.GameSession.Save(String, Boolean)` | Before | When a check failed, give the save path a `.crewswap-blocked.exe` suffix so the game's `SaveSafe` refuses it (see [Safety](safety.md#what-a-failure-does)). Never `PreventExecution`. |
 | `crewswap.safety.campaignsave` | `Barotrauma.MultiPlayerCampaign.Save(XElement, Boolean)` | Before | On a blocked save, `PreventExecution`, so the method never writes `<save>_CharacterData.xml`. Never writes an argument: LuaCs throws when it writes a nil back into one, and the method then runs unchanged. |
 | `crewswap.safety.skipprobe` | `Barotrauma.PriceInfo.HasSoldDefined(XElement)` | Before | Boot probe only: proves that a prefix setting `PreventExecution` skips the method. Inert outside the probe (only the client's debug console calls this method). |
@@ -95,6 +96,32 @@ deliberately ungated, so state never sticks after a lockdown.
 |---|---|---|---|
 | `crewswap.hire.owner` | `Barotrauma.CampaignMode.TryHireCharacter` | After | In `own` pool mode the hirer owns the new hire (not a Permadeath replacement, which becomes the buyer's home). |
 
+### Roster changes
+
+| Id | Target | When | Why |
+|---|---|---|---|
+| `crewswap.roster.add` | `Barotrauma.CrewManager.AddCharacter(Character, Boolean, Boolean)` | After | In Home & Harbor mode, mark the crew state dirty after a mid-round addition (a dweller joining the crew, an event adding someone); the `think` hook sends it once on the next tick, after the DLC has finished its own changes. Installed in both modes; acts only with the DLC on. |
+| `crewswap.roster.remove` | `Barotrauma.CrewManager.RemoveCharacter(Character, Boolean, Boolean, Boolean, Boolean)` | After | The same for a removal (a bot leaving for the outpost). |
+
+### Home & Harbor (DLC mode only)
+
+Installed by `server/dlc.lua` only when the start-up gate found the DLC; without it the
+`HomeAndHarbor.*` types don't exist and `P.patch` would switch the mod off.
+
+| Id | Target | When | Why |
+|---|---|---|---|
+| `crewswap.dlc.tooutpost` | `HomeAndHarbor.OutpostDwellerManager.MoveCrewMemberToDweller(Character)` | Before | The guard for every crew-to-outpost move (outpost UI, the `crewtooutpostdweller` console command, the crew branch of event conversions). A refusal or a guard error sets `PreventExecution`; an allowed move is noted as `leftcrew`, its wallet moved, and a player's own character's campaign data dropped (`owncharacters=allow`). See [Safety](safety.md#home--harbor). |
+| `crewswap.dlc.convert` | `HomeAndHarbor.OutpostDwellerManager.ConvertNPCToDweller(Character, Boolean)` | Before | The same guard for event conversions, which can also target non-crew characters. A refusal sets `PreventExecution` and returns `false` (a `bool` method); allowed crew members go on to `MoveCrewMemberToDweller`, which acts. |
+
+Two optional hooks are installed with a plain `Hook.Patch` inside `pcall`; when one doesn't
+install, the console says so once, the `dlc-optional-hooks` selftest says `SKIP`, and the mod
+falls back instead of failing:
+
+| Id | Target | When | Why |
+|---|---|---|---|
+| `crewswap.dlc.requester` / `.post` | `Barotrauma.PluginData.ServerRead` (untyped: its `IReadMessage` parameter is an interface, and it has one overload) | Before / After | Remember the client whose plugin message is being read, so the move it triggers knows who asked (for `dwellerwallet=mover` and `claimedbots=claimant`). Used by one move only and forgotten on the next tick. Without it, `mover` pays the bank and `claimant` allows the move. |
+| `crewswap.dlc.finale` | `HomeAndHarbor.DlcEndingManager.TriggerEndingSlideshow(Identifier)` | Before | Mark the finale as pending (until its `EndGame`) and run a quiet integrity check, so `finalecheck` can apply to the finale's save. Without it, the finale save is checked like any other. |
+
 ## Client patches
 
 Installed directly with `Hook.Patch` inside `pcall` by `client/main.lua` (a failure sets
@@ -102,7 +129,7 @@ Installed directly with `Hook.Patch` inside `pcall` by `client/main.lua` (a fail
 
 | Id | Target | When | Why |
 |---|---|---|---|
-| `crewswap.click` | `Barotrauma.CrewManager.CharacterClicked` | Before | A click on a Free crew row sends a switch request and prevents vanilla's click. A click on a not-Free, undriven row also sends a request (so the denial explains why) but lets vanilla's click run. |
+| `crewswap.click` | `Barotrauma.CrewManager.CharacterClicked` | Before | A click on a character not on the player team (for example a crew member who just became a Home & Harbor dweller) is left to vanilla, which ignores it too. A click on a Free crew row sends a switch request and prevents vanilla's click. A click on a not-Free, undriven row also sends a request (so the denial explains why) but lets vanilla's click run. |
 | `crewswap.row` | `Barotrauma.CrewManager.AddCharacterToCrewList` | After | Remember each row and style it (greyed and labelled when taken, dimmed when not Free for this player). |
 
 The client also calls `LuaUserData.MakeFieldAccessible` on `CrewManager.crewList` (through a
@@ -116,7 +143,7 @@ classes with `CreateStatic` (`Timing`, `CoroutineManager`, `ConversationAction`,
 |---|---|
 | `roundStart` | Active recompute, notices, spawn audit, live-list check, offline bots, placement, state broadcast, integrity snapshot, per-round resets (server); control tracker reset (client). |
 | `roundEnd` | Client only: forget crew-list rows. Not used on the server, because LuaCs also fires it on `GameSession.LoadPreviousSave`. |
-| `think` | Join poll, hello watchdog, death and crew-down safety nets (server); control-change detection and row rebuilds (client). |
+| `think` | Join poll, hello watchdog, death and crew-down safety nets, the crew-state flush after a roster change, forgetting the Home & Harbor requester (server); control-change detection and row rebuilds (client). |
 | `chatMessage` | `!crewswap` commands; returning `true` swallows the message. |
 | `client.disconnected` | Stamp the owner's `seenAt` and track their home body for the offline wallet stash; release the body; forget the client's hello state. |
 | `character.created` | Respawn AI audit; bot wallet restore for bodies created outside `InitRound`. |
@@ -129,7 +156,9 @@ Server Lua must register some types before use, and a few private members are op
 - `LuaUserData.RegisterType` for `System.Version`, `AssemblyInfo`, `System.Guid`,
   `Barotrauma.MultiPlayerCampaign`, `Barotrauma.SaveUtil`, `Barotrauma.ContentPackage`,
   ``System.Collections.Immutable.ImmutableHashSet`1`` (the open generic; closed types inherit it)
-  and `Barotrauma.Networking.GameServer+TryStartGameResult`. Several of these are refused by the
+  and `Barotrauma.Networking.GameServer+TryStartGameResult`. The start-up gate also tries
+  `HomeAndHarbor.Plugin` and `HomeAndHarbor.OutpostDwellerManager`: they resolve only while the
+  DLC's code is loaded, and `RegisterType` throws otherwise. Several of these are refused by the
   LuaCs sandbox, which is why the server needs `DisableLuaSandbox=true`
   ([Safety](safety.md#1-start-up-gate)).
 - The config folder is created with LuaCs's own `File.CreateDirectory`, not a game IO type. LuaCs

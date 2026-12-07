@@ -12,7 +12,7 @@ corrupts the campaign at the next save. CrewSwap
 does it properly: the server decides every switch, and before the game saves, everything goes
 back into the shape vanilla expects.
 
-> **Beta: version 0.9.0**
+> **Beta: version 0.12.0**
 >
 > All of CrewSwap's server-side logic is covered by an automated unit-test suite
 > and has passed an 18-scenario automated test run on a real dedicated server. What has
@@ -50,8 +50,11 @@ back into the shape vanilla expects.
   would lose or duplicate a character. It keeps 20 rolling backups per campaign, and it switches
   itself off if the game version is not one it was built for (a different LuaCs version gets a
   warning, and every patch must still install cleanly or CrewSwap switches itself off).
-- **Admin chat commands.** `!crewswap status`, `pool`, `protect`, `offlinebots`, `owner` and `check`, typed in
-  game chat. See [Admin commands](guide/admin.md).
+- **Home & Harbor.** CrewSwap supports the Home & Harbor DLC: it guards moves between the crew
+  and the outposts so no player's character is lost, and a dweller who joins the crew can be
+  switched into straight away. Other DLCs keep it off.
+- **Admin chat commands.** `!crewswap status`, `pool`, `protect`, `offlinebots`, `owner` and `check`,
+  plus four Home & Harbor settings, typed in game chat. See [Admin commands](guide/admin.md).
 - **Stays out of the way.** CrewSwap only runs in multiplayer campaigns. It stays off in
   sandbox, mission and PvP rounds and in Ironman campaigns, and with nobody switching, a
   campaign plays just like vanilla.
@@ -59,7 +62,7 @@ back into the shape vanilla expects.
 CrewSwap is written in pure Lua on top of
 [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
 (LuaCs, a native plugin mod since game 1.15) and ships no C# code, so players never see a
-"run C# code" prompt because of it. It targets Barotrauma **1.15.33**. The client half runs in
+"run C# code" prompt because of it. It targets Barotrauma **1.15.34** (LuaCsForBarotrauma 1.0.122). The client half runs in
 LuaCs's default sandbox. The server half needs the server's Lua sandbox turned off
 (`DisableLuaSandbox=true`, a server-only setting; see [Requirements](guide/requirements.md)).
 

@@ -18,16 +18,19 @@ On the server, `server/main.lua`:
    is on ...`. Then it lists the enabled content packages, reads `Barotrauma.GameMain.Version`, the
    `ModVersion` of the `LuaCsForBarotrauma` package and (for the log only) the game's
    `AssemblyInfo.GitRevision`, prints `[CrewSwap] running on game <v> (rev <rev>), LuaCs <version>`,
-   and compares them with `core/version`. Last, any enabled DLC package switches the mod off. On
-   any of these (a sandboxed server, a game-version mismatch or unreadable version, an enabled
-   DLC) it prints an `[CrewSwap] OFF: ...` line, registers a once-per-round chat notice and
+   and compares them with `core/version`. Last, it classifies every enabled DLC package and checks
+   whether the Home & Harbor types resolve: Home & Harbor with its code loaded sets
+   `CS.dlc.homeHarbor = true` and prints `[CrewSwap] Home & Harbor DLC <v> enabled`, no DLC prints
+   `[CrewSwap] no DLC enabled`. On any failure (a sandboxed server, a game-version mismatch or
+   unreadable version, any other DLC, a DLC package and code that disagree) it prints an `[CrewSwap] OFF: ...` line, registers a once-per-round chat notice and
    **returns**: no module is loaded and no patch is installed. A different (or unreadable) LuaCs
    version only prints `[CrewSwap] WARNING: built for LuaCs <expected>, running on <found>;
-   continuing (patch audit and boot probes still guard)` and boot carries on.
+   continuing (patch audit and boot probes still guard)` and boot carries on; so does a Home &
+   Harbor version other than the expected one, with its own warning.
 5. Defines `CS.recomputeActive` and a `roundStart` hook that recomputes it.
 6. Loads the server modules in dependency order. Each module installs its patches and hooks at
    load time and registers its selftest checks.
-7. Prints `modules loaded: ...` and `patches installed: N/N` (39 on the current build), then
+7. Prints `modules loaded: ...` and `patches installed: N/N` (42 on the current build, 44 with Home & Harbor), then
    computes `CS.active`.
 8. If `<SaveFolder>/CrewSwap/selftest` exists, runs the in-game selftest one second later.
 
@@ -246,7 +249,7 @@ returns, the transition calls `MultiPlayerCampaign.SavePlayers` and then `SaveUt
 calls `GameSession.Save`. Since game 1.15, save-and-quit (`GameServer.SaveAndQuitRound`) uses the
 same order: it pays out the save-and-quit mission state, ends the round, then runs `SavePlayers`,
 `SaveGame` and `GameServer.EndGame`. Only an older save-before-End order (now used only by the
-Home & Harbor DLC's ending, which CrewSwap doesn't run under) differs; see
+Home & Harbor DLC's ending) differs; see
 [the old save-before-End order](#the-old-save-before-end-order). CrewSwap hooks each step:
 
 | Step | Patch | What CrewSwap does |
@@ -316,7 +319,11 @@ longer happens.)
 
 CrewSwap still handles an order where `SavePlayers` and `SaveGame` run *before*
 `MultiPlayerCampaign.End`. The game used it for save-and-quit up to 1.13, and the Home & Harbor
-DLC's campaign ending still does. It differs in three ways:
+DLC's campaign ending still does: about 14 s after the ending starts it runs `SavePlayers`, then
+the save, then ends the round. CrewSwap's usual handling covers it: players switched into bots
+are restored before the save, and kept-dead bots revive on the next load. The integrity check
+around this save follows `finalecheck` (see [Safety](safety.md#when-it-runs)). It differs in three
+ways:
 
 - **Order.** `SavePlayers` runs while `GameSession.IsRunning` is still true. `End` sets `GameOver`
   from "no in-game client has a living character"; after the restore, a player whose home is dead
@@ -433,6 +440,29 @@ when `wasSaved` is false, and the round-start pass clears any that are still lef
 - Clients see an offline bot as an ordinary crew row; there is no "away" label.
 - After a server Lua reload mid-round, `CS.absent` is empty, so that round's offline deaths fall
   back to vanilla (money lost, logged).
+
+## Home & Harbor: crew changes mid-round
+
+With the DLC on, the crew can change in the middle of a round.
+
+- **Crew to the outpost.** Before the DLC's `MoveCrewMemberToDweller` or `ConvertNPCToDweller`
+  runs, the guard in `server/dlc.lua` decides (see [Safety](safety.md#home--harbor)). An allowed
+  bot leaves the roster through `CrewManager.RemoveCharacter(removeInfo: true)`; the safety prefix
+  notes it as `leftcrew`, so the next save's integrity check passes, and its wallet goes to the
+  bank or to the player who sent it. If a player asked from the outpost UI, the requester hook on
+  `PluginData.ServerRead` names them for that one move.
+- **Outpost to the crew.** A dweller who joins the crew is added through `CrewManager.AddCharacter`
+  and is an ordinary Free bot at once. It gets a new stable id: a bot that went to the outpost and
+  comes back is a new, unclaimed crew member (its old claim and last placement are not kept).
+- **The crew list.** The `crewswap.roster.add` / `crewswap.roster.remove` postfixes mark the crew
+  state dirty; the DLC finishes its team and list changes after those calls, so the `think` hook
+  sends `crewswap.state` to every client once, on the next tick.
+- **Not crew.** A living body that is not on the crew team (a dweller, an outpost NPC) is never a
+  player's home, even if it carries a player character's info, and is never offered in the
+  crew-down roster. On the client, clicks on such characters are left to vanilla.
+- **Crew counts.** Offline players' bots count in the DLC's crew-size display and its "last crew
+  member" rule, as vanilla counts every crew-team body. That is harmless: the guard refuses to
+  send those bodies away.
 
 ## After the round
 

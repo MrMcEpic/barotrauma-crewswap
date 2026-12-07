@@ -11,12 +11,12 @@ Files in this folder:
 ## Before you start
 
 - You need a Steam account that owns Barotrauma, with the game at the version CrewSwap targets
-  (1.15.33.x), and LuaCsForBarotrauma enabled in the client so you can check the build loads
+  (1.15.34.x), and LuaCsForBarotrauma enabled in the client so you can check the build loads
   (F3: `[CrewSwap] client loaded build ...`).
 - Build the release package from a clean checkout of the release tag:
 
   ```sh
-  tools/package.sh 0.11.0 beta     # -> dist/CrewSwap-0.11.0.zip, BUILD 0.11.0-beta (example)
+  tools/package.sh 0.12.0 beta     # -> dist/CrewSwap-0.12.0.zip, BUILD 0.12.0-beta (example)
   ```
 
   **Publish the contents of this zip, not the raw `mod/CrewSwap` folder.** The server and every
@@ -34,8 +34,8 @@ Files in this folder:
 5. Set the title to `CrewSwap` and paste `workshop/description.bbcode` into the description box.
 6. The **Version** box is pre-filled from `filelist.xml` (and the game bumps it automatically if
    it matches the version already on the Workshop). Make sure it says the release version, e.g.
-   `0.11.0`, matching `MODVERSION` in the package. Check that the game version shown for the
-   package is 1.15.33.2 (from `gameversion` in `filelist.xml`).
+   `0.12.0`, matching `MODVERSION` in the package. Check that the game version shown for the
+   package is 1.15.34.1 (from `gameversion` in `filelist.xml`).
 7. Fill in the change note (copy the release's changelog entry), pick tags, and set **Visibility**
    (Private or Friends-only first is a good idea for a smoke test), then click **Publish**.
 8. When it finishes, the game may open the Steam overlay to ask you to accept the Steam Workshop
@@ -57,12 +57,14 @@ Files in this folder:
    `README.md` and `landing/index.html` (the disabled Steam Workshop button) with the real link, and
    add it to the book's `docs/guide/client-install.md` (step 2) and `docs/guide/faq.md`.
 
-## Updating for the game 1.15 port
+## Updating for game 1.15.34 and Home & Harbor (0.12.0)
 
-The first release built for game 1.15 replaces a 1.13.5 build on the same item. In the change
-note, say plainly that it needs game 1.15.33, the LuaCsForBarotrauma plugin and, on the server,
-`DisableLuaSandbox=true`, and that 1.13.5 servers should stay on 0.10.0. Paste the updated
-`description.bbcode` (its requirements section covers this).
+0.12.0 replaces the 1.15.33 build (0.11.0) on the same item. In the change note, say plainly that
+it needs game 1.15.34, LuaCsForBarotrauma 1.0.122 and, on the server, `DisableLuaSandbox=true`;
+that 1.15.33 servers should stay on 0.11.0 (and 1.13.5 servers on 0.10.0); and that Home & Harbor
+is now supported, with every player on a Home & Harbor server needing to own the DLC (a vanilla
+rule) and a dedicated server needing the `DLC/Home & Harbor` folder copied from a game install
+that owns it. Paste the updated `description.bbcode` (its requirements section covers this).
 
 ## Updating an existing item
 

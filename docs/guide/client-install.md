@@ -16,6 +16,9 @@ CrewSwap itself downloads automatically when you join a server that runs it.
    CrewSwap doesn't need either changed on your game. (The server is a different matter: its
    admin sets `DisableLuaSandbox=true` there. That never affects your game.)
 
+If the server runs the **Home & Harbor** DLC, you must own it to join. That is the game's own rule
+for every DLC, not CrewSwap's; CrewSwap needs nothing extra for it on your side.
+
 The first time you enable LuaCs, the game may ask you to approve running a code mod. That prompt
 is the game's own, for LuaCs.
 

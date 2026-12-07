@@ -4,13 +4,15 @@
 
 | Component | Version this CrewSwap build was made for |
 |---|---|
-| Barotrauma | **1.15.33.x** (any 1.15.33 revision; tested on 1.15.33.2) |
-| LuaCsForBarotrauma | **1.0.121**, the Workshop mod ([Workshop item 2559634234](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)); other versions get a warning |
+| Barotrauma | **1.15.34.x** (any 1.15.34 revision; tested on 1.15.34.1). 1.15.33 is refused. |
+| LuaCsForBarotrauma | **1.0.122**, the Workshop mod ([Workshop item 2559634234](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)); other versions get a warning |
+| Home & Harbor DLC (optional) | **1.28.1** (tested); other versions get a warning. See [Home & Harbor](#home--harbor) |
 
 Since game 1.15 ("DLC Companion Update"), Barotrauma supports code mods natively and LuaCs is an
 ordinary Workshop mod (a native plugin content package called **LuaCsForBarotrauma**). It no
 longer replaces the game's executable, and the old executable-replacing LuaCs is archived.
 CrewSwap 0.10.0 and older were built for game 1.13.5 with that old LuaCs; they don't run on 1.15.
+CrewSwap 0.11.0 was built for 1.15.33 and switches itself off on 1.15.34.
 
 CrewSwap reaches deep into the campaign's save code, so it is strict about the game version.
 When the server starts, CrewSwap checks, in this order:
@@ -29,8 +31,10 @@ When the server starts, CrewSwap checks, in this order:
   crew-list check on the first campaign round, the AI-body audit, the required game API checks),
   CrewSwap switches itself off (the optional in-game selftest only reports problems in the console
   and doesn't switch it off). See [Different LuaCs version](troubleshooting.md#different-luacs-version).
-- **DLC.** While a DLC content package (Home & Harbor) is enabled on the server, CrewSwap stays
-  off. The DLC can turn crew members into outpost dwellers, which CrewSwap doesn't handle yet.
+- **DLC.** Each enabled content package that is a DLC is checked once, at server start. Home &
+  Harbor is supported and switches on CrewSwap's Home & Harbor mode (a different Home & Harbor
+  version only gets a console warning). **Any other DLC keeps CrewSwap off**, because it has never
+  been checked against it. See [Unsupported DLC](troubleshooting.md#an-unsupported-dlc-is-enabled).
 
 > When Barotrauma updates, CrewSwap stays off until a matching CrewSwap release comes out. This
 > is on purpose: a mod that patches save code should never guess. If something misbehaves after a
@@ -62,11 +66,32 @@ shows how to set it.
 | Multiplayer campaign: Permadeath (Ironman off) | Active |
 | Multiplayer campaign: Ironman | **Off** (vanilla Ironman rules apply) |
 | Sandbox, mission and PvP rounds | Off |
-| Any mode with the Home & Harbor DLC enabled on the server | **Off** (not supported yet) |
+| Any of the above with the Home & Harbor DLC enabled on the server | Same as without it (supported since 0.12.0) |
+| Any mode with another DLC enabled on the server | **Off** (not supported yet) |
 | Singleplayer | Not applicable (the game already lets you switch) |
 
 MidRound and Permadeath get the most testing. BetweenRounds and None are supported, but they get
 lighter testing.
+
+## Home & Harbor
+
+CrewSwap 0.12.0 and later support the **Home & Harbor** DLC. Without the DLC nothing changes.
+
+- **Every player needs to own it.** This is a vanilla rule: when a DLC is enabled on a server,
+  every player who joins must own that DLC. CrewSwap adds nothing to it.
+- **The server needs the DLC files.** The dedicated server's install doesn't include the DLC.
+  Copy the `DLC/Home & Harbor` folder from a game install that owns Home & Harbor into the
+  server's game folder (same relative path), then enable the package on the server. See
+  [Server install](server-install.md#home--harbor-dlc).
+- **Turning the DLC on or off needs a server restart.** CrewSwap decides at start-up whether
+  it runs in Home & Harbor mode and keeps that until the server restarts. The console says
+  which: `[CrewSwap] Home & Harbor DLC <version> enabled` or `[CrewSwap] no DLC enabled`.
+- **Ironman.** CrewSwap stays off in Ironman campaigns, with or without the DLC, and leaves the
+  DLC's crew moves entirely to vanilla.
+
+What CrewSwap changes when the DLC moves crew members to and from an outpost is described in
+[Differences from vanilla](vanilla-differences.md#home--harbor), and the four settings for it are
+in [Admin commands](admin.md#home--harbor-settings).
 
 ## Who needs what
 

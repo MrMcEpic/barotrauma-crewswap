@@ -79,7 +79,7 @@ jobs:
             echo "---"
             echo
             echo "**Install:** download \`$ZIP_NAME\` below and unzip it into your server's \`LocalMods\` folder."
-            echo "Needs Barotrauma 1.15.33 and the LuaCsForBarotrauma mod (Workshop 2559634234) on the server and on every player who wants to switch. The server also needs DisableLuaSandbox=true for LuaCsForBarotrauma; players keep its default settings."
+            echo "Needs Barotrauma 1.15.34 and the LuaCsForBarotrauma mod (Workshop 2559634234) on the server and on every player who wants to switch. The server also needs DisableLuaSandbox=true for LuaCsForBarotrauma; players keep its default settings. Home & Harbor is supported; every player on a Home & Harbor server must own it."
             echo "See the [installation guide](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/server-install.html)."
           } > release_notes.md
           echo "Release notes:"

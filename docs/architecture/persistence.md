@@ -137,7 +137,7 @@ attributes are not enough:
   (their XML was read long ago). At load, `server/identity.lua` sees a campaign object it has not
   seen and calls `bindMissing(infos, false)`: it re-matches the live infos to mirror rows with
   `core/mirror.match` and logs `identity: re-matched N of M from the mirror`. Nothing is minted.
-- **A save written while the mod was off.** A game-version mismatch, a sandboxed server or an enabled DLC means vanilla
+- **A save written while the mod was off.** A game-version mismatch, a sandboxed server or an unsupported DLC means vanilla
   wrote the save without any `crewswap_*` attributes. The mirror still holds each character's sid
   *and* record, so they are restored when the mod comes back.
 
@@ -165,7 +165,7 @@ Because money is per character in CrewSwap, every roster bot's wallet is stored 
    refuses patches on `SaveUtil`, so the commit sits on `GameSession.Save`, which
    `SaveUtil.SaveGame` calls for every real save.) A failure there also blocks the write. The
    re-snapshot is needed for an order where the save is written **before** `CampaignMode.End`
-   runs (the old save-and-quit order, still used by the DLC ending), so there is no stage yet: the
+   runs (the old save-and-quit order, still used by the Home & Harbor ending), so there is no stage yet: the
    commit's own re-snapshot is what writes the wallets, and the stage taken afterwards at `End` is
    dropped by the `GameServer.EndGame` postfix.
 3. **Discard.** On an unsaved end, the `GameServer.EndGame` postfix drops the stage.
@@ -211,17 +211,22 @@ Server-wide settings, not per campaign:
 ```
 
 `<SaveFolder>` is the game's save folder (`Game.SaveFolder`), the folder that contains
-`Multiplayer/`. The format is three `key=value` lines:
+`Multiplayer/`. The format is one `key=value` line per setting:
 
 ```text
 pool=shared
 protect=on
 offlinebots=on
+owncharacters=refuse
+dwellerwallet=bank
+claimedbots=allow
+finalecheck=warn
 ```
 
-Missing file, unreadable file, missing lines, unknown keys and bad values all fall back to the
-defaults (`pool=shared`, `protect=on`, `offlinebots=on`); a file from before `offlinebots` existed
-reads as on. The file is rewritten (via `.tmp` and a move) whenever an admin
+The last four are the Home & Harbor settings. They are saved and shown in both modes, but only
+take effect while the DLC is enabled. Missing file, unreadable file, missing lines, unknown keys
+and bad values all fall back to the defaults (shown above); a file from before `offlinebots`
+existed reads as on, and one from before the Home & Harbor settings reads as their defaults. The file is rewritten (via `.tmp` and a move) whenever an admin
 changes a setting. If writing fails, the setting still applies until the server restarts and the
 admin is told.
 
@@ -237,7 +242,8 @@ folder ships to every client.
 |---|---|
 | sids, records (owner, last played, owner last seen, wallets) | Per campaign, in the save. |
 | Campaign GUID | Per campaign, in the save. |
-| `pool`, `protect`, `offlinebots` | Server-wide, `config.txt`. |
+| `pool`, `protect`, `offlinebots` and the Home & Harbor settings | Server-wide, `config.txt`. |
+| DLC mode (`CS.dlc`) | Per server start: decided by the start-up gate, fixed until a restart. |
 | Who is driving whom | Per round, in memory only. The restore puts everyone home before every save. |
 | Kept dead, staged wallets, integrity snapshot | In memory, reset by round start or load. |
 | Offline-bot tracking (`CS.absent`), stashed offline wallets | In memory, reset at round start and on an unsaved end; the stash lives only from the `SavePlayers` prefix to its postfix. |

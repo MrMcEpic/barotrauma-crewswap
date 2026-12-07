@@ -2,7 +2,7 @@
 
 CrewSwap is tested at three levels:
 
-1. **Unit tests** (294 at 0.9.0, 378 with offline bots, 416 with the game 1.15 port) run off-game with stock Lua 5.2 against the pure core modules
+1. **Unit tests** (294 at 0.9.0, 378 with offline bots, 416 with the game 1.15 port, 476 with Home & Harbor) run off-game with stock Lua 5.2 against the pure core modules
    and, with fake game globals, against the server and client adapters.
 2. **An in-game selftest** (over 30 checks, plus two that run at the first round start) proves, on a real server, that every API
    the mod relies on exists and behaves as assumed.
@@ -17,10 +17,17 @@ release is labelled beta.
 **Offline bots** (0.10.0) are covered by unit tests and a server-only harness run; they have not
 yet been played through with real players.
 
-**The game 1.15 port** (unreleased) is covered by the unit tests, including a source scan that
+**The game 1.15 port** (0.11.0) is covered by the unit tests, including a source scan that
 every patch names its parameter types, and adds start-up selftests for what changed under it
 (below). It has not yet been played through with real clients on 1.15; the port-specific rows of
 the checklist below are the ones to run first.
+
+**Game 1.15.34 and Home & Harbor** (0.12.0) are covered by the unit tests (the DLC classifier and
+start-up gate, the guard's decisions and chat lines, the four settings, the `leftcrew` removal, the
+roster-change broadcast, the Team1-only home lookup and the finale check) and by new start-up
+selftests (`dlc-mode`, `dlc-dweller-guard`, `dlc-optional-hooks`, `roster-patches`). They have not
+yet been run on a server with the DLC or played through with real players; the Home & Harbor row
+of the checklist below is the one to run first.
 
 ## Unit tests
 
@@ -137,17 +144,18 @@ Each module registers its own checks with `ST.add(name, fn)`. A check returns `t
 
 | Module | Checks |
 |---|---|
-| `selftest` | `timing` (`Timing.TotalTime` is a number), `enum-numbers` (`CauseOfDeathType.Disconnected` is a number), `version-gate` (the LuaCs package version was read and server Lua is unsandboxed), `patch-zeroarg` (every `{}` type list resolved as a zero-parameter method), `patch-overloads` (each untyped patch target still has exactly one method of that name, by reflection), `savefolder` (`Game.SaveFolder` is inside the default save folder, the only place LuaCs lets Lua write) |
+| `selftest` | `timing` (`Timing.TotalTime` is a number), `enum-numbers` (`CauseOfDeathType.Disconnected` is a number), `version-gate` (the LuaCs package version was read and server Lua is unsandboxed), `patch-zeroarg` (every `{}` type list resolved as a zero-parameter method), `patch-overloads` (each untyped patch target still has exactly one method of that name, by reflection), `savefolder` (`Game.SaveFolder` is inside the default save folder, the only place LuaCs lets Lua write), `dlc-mode` (the start-up gate set the DLC mode, and the Home & Harbor types resolve exactly when it says the DLC is on; passes in both modes) |
 | `game` | `list-convert` (`G.list` on `Character.CharacterList` and a plain table) |
 | `spawn` | `create-sig-resolves` |
 | `identity` | `ci-save-attr` (`CharacterInfo.Save` writes `crewswap_*`), `ci-ctor-read` (the XML constructor reads them back), `ci-ctor-tuple` (the typed XML constructor patch resolved, and with which tuple spelling, and fires), `mirror-io` (mirror write/read round trip, no `.tmp` left) |
-| `switch` | `state-encode`, `ccd-api` (`SetClientCharacterData`, `GetClientCharacterData`, `RemoveCharacterInfo` exist), `crew-views` |
+| `switch` | `state-encode`, `ccd-api` (`SetClientCharacterData`, `GetClientCharacterData`, `RemoveCharacterInfo` exist), `roster-patches` (the two roster-change postfixes installed), `crew-views` |
 | `offline` | `offline-patches` (the unsaved-end postfix installed), `offline-api` (every member the offline-bot spawn and save hooks touch exists, `SpawnType.Human` and `MaxPlayers` are numbers) |
 | `presence` | `join-patch-resolves` |
 | `roundend` | `roundend-patches`, `crew-set-add` (immutable set `Add`/`Contains`/`Count` behave), `crew-set-postfix` (the flag enum arrives as a usable number), `revive-apply` (the revive on a real `CharacterInfo`) |
 | `death` | `death-patches`, `death-api` (`ApplyPermadeath`, `Bank`, `IncrementLastUpdateIdForFlag`, wallet and `IReadMessage` members) |
 | `safety` | `safety-patches`, `safety-savegate` (the three save-gate prefixes resolved, and the game's own write check accepts the normal save path and refuses the blocked one), `safety-skip` (re-runs the boot probe: a prefix that sets `PreventExecution` skips the method), `safety-backups` (`MaxBackupCount` is 20), `safety-api`, `safety-runcheck` |
-| `admin` | `config-roundtrip`, `hire-signature` |
+| `admin` | `config-roundtrip` (including the Home & Harbor settings), `hire-signature` |
+| `dlc` | `dlc-dweller-guard` (DLC on: both guard patches installed and `OutpostDwellerManager` has both methods; DLC off: `SKIP`), `dlc-optional-hooks` (`SKIP` when the requester or finale hook didn't install; the mod still works, with the fallbacks described in [Patches](patches.md#home--harbor-dlc-mode-only)) |
 
 Separately, on the first round of any campaign, `G.checkLiveList()` prints
 `SELFTEST PASS live-crew-list` or `SELFTEST FAIL live-crew-list` (which also switches the mod off).
@@ -157,7 +165,9 @@ bind on a live level).
 
 ### Other console lines worth checking after a change
 
-- `[CrewSwap] patches installed: 39/39`
+- `[CrewSwap] patches installed: 42/42` (`44/44` with Home & Harbor)
+- `[CrewSwap] no DLC enabled` or `[CrewSwap] Home & Harbor DLC <v> enabled`, as expected; after
+  turning the DLC on or off, run the selftest once in the new mode
 - LuaCs's `Lua sandbox is disabled`, and no LuaCs `has multiple overloads` or `Hooks into the
   modding environment are prohibited` line naming a CrewSwap target
 - `[CrewSwap] round start, active: true` in a campaign round
@@ -175,7 +185,8 @@ on the guide pages ([Playing](../guide/playing.md), [Admin commands](../guide/ad
 | Area | What is checked |
 |---|---|
 | Install and handshake | The client downloads the mod and logs the same build as the server; `hello sent ... probes ok`; a client without LuaCsForBarotrauma is not refused by the game (the dependency is optional), plays vanilla, gets the 90 s notice and is not kicked; enabling LuaCs for the first time with default settings is enough. |
-| Game 1.15 start-up | A sandboxed server (`DisableLuaSandbox` off) shows the sandbox `OFF` line and chat notice; with it on, `running on game 1.15.33...`; an enabled DLC package shows the DLC notice. |
+| Game 1.15 start-up | A sandboxed server (`DisableLuaSandbox` off) shows the sandbox `OFF` line and chat notice; with it on, `running on game 1.15.34...` and `no DLC enabled` or `Home & Harbor DLC <v> enabled`; another DLC package shows the unsupported-DLC notice. |
+| Home & Harbor | With the DLC on (every player owns it): `!crewswap status` lists the four settings. Sending a bot to the outpost from the outpost UI works, raises no integrity alarm at the next save, and its money goes to the bank (`dwellerwallet bank`), to the sender (`mover`) or the move is refused (`refuse`); a played body, a dead crew member, an undriven home and an offline player's bot are refused with a `[CrewSwap]` line; `owncharacters allow` lets a connected player's undriven home go and gives that player a new character; `claimedbots claimant` in the `own` pool; a dweller who joins the crew is switchable at once and spawns as a crew bot next round; the finale saves with `finalecheck warn` (and with `block` after a forced integrity failure); a save made with the DLC on still loads after turning it off. |
 | Activity | Active in a normal multiplayer campaign; inactive (with the notice) in Ironman; inactive in sandbox and mission rounds, including a sandbox round right after a campaign; the version-mismatch and FAIL notices. |
 | Switching | Click a bot to take it (and, after its row is rebuilt, it stays clickable); "Now playing"; taken rows greyed and labelled; the body you left resumes its orders; 3 s cooldown; dragging rows and order buttons do not switch; two players clicking the same bot at once; no switching during the round-end summary; first-time joiners must spawn once. |
 | Presence | Disconnect hands the body to the AI (and it is not killed later); rejoin with protect on and off; round-start placement with protect on (everyone home) and off (last played). |

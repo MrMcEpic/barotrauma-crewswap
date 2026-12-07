@@ -198,6 +198,21 @@ for the whole round. The server admin can turn this off with `!crewswap offlineb
   player is down, the round still ends as usual (after the
   [2-minute window](#everyone-is-down) when there's a Free crew member to switch into).
 
+## Home & Harbor outposts
+
+On a server with the Home & Harbor DLC, crew members can move to and from your outposts:
+
+- **A dweller who joins the crew** shows up in the crew list within about a second, as an
+  ordinary Free bot you can switch into. A bot that went to an outpost and comes back counts as a
+  new, unclaimed crew member.
+- **Some moves to an outpost are refused**, and chat says why: a character someone is playing,
+  a dead crew member, and (unless the admin allows it) a player's own character always stay in
+  the crew. Depending on the server's settings, a bot with money or a bot another player claimed
+  may stay too. See [Differences from vanilla](vanilla-differences.md#home--harbor).
+- **A bot's money** goes to the campaign bank when it moves to an outpost (or to the character of
+  the player who sent it, if the admin set that).
+- Every player on such a server must own the DLC; that is a vanilla rule, not a CrewSwap one.
+
 ## Round start
 
 - **Protection on:** everyone starts the round in their own character.

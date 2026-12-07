@@ -4,6 +4,59 @@ All notable changes to CrewSwap are listed here. Versions follow the `modversion
 package. The full, more detailed changelog lives in the
 [documentation](https://mrmcepic.github.io/barotrauma-crewswap/book/changelog.html).
 
+## [Unreleased]
+
+**Game version.** CrewSwap now targets Barotrauma **1.15.34.x** (tested on 1.15.34.1) with
+**LuaCsForBarotrauma 1.0.122** (Workshop 2559634234), and supports the **Home & Harbor** DLC.
+Game 1.15.33 is no longer supported; stay on 0.11.0 for it. The server still needs
+`DisableLuaSandbox=true`.
+
+### Added
+
+- **Home & Harbor DLC support** (tested with DLC 1.28.1). CrewSwap decides at server start whether
+  the DLC is on (`[CrewSwap] Home & Harbor DLC <version> enabled` or `[CrewSwap] no DLC enabled`).
+  As in vanilla, every player on a Home & Harbor server must own the DLC. A dedicated server
+  doesn't come with it: copy the `DLC/Home & Harbor` folder from a game install that owns the DLC.
+- **Moving crew to the outpost is guarded.** A body someone is playing, or a dead crew member, can
+  never be sent to the outpost, whichever way the move comes (outpost management, events or the
+  DLC's console command). A refused move gets a `[CrewSwap]` chat line saying why.
+- New admin settings, saved in `config.txt` and shown in `!crewswap status` while the DLC is on.
+  They can be set without the DLC but only take effect with it.
+  - `!crewswap owncharacters refuse|allow` (default `refuse`): whether a player's own character may
+    be sent to the outpost. With `allow` it may when nobody is playing it and its player is
+    connected; that player then gets a new character.
+  - `!crewswap dwellerwallet bank|mover|refuse` (default `bank`): a bot sent to the outpost leaves
+    its money in the campaign bank, gives it to the player who sent it, or must have an empty
+    wallet to go.
+  - `!crewswap claimedbots allow|claimant` (default `allow`): in the `own` pool, any manager may send
+    a claimed bot to the outpost (the claimant is told), or only its claimant or an admin.
+  - `!crewswap finalecheck warn|block` (default `warn`): a failed integrity check before the DLC's
+    finale only warns the admins and the finale is saved, or blocks the save like any other.
+- New selftests: `dlc-mode`, `dlc-dweller-guard`, `dlc-optional-hooks` and `roster-patches`.
+
+### Changed
+
+- **A bot sent to the outpost is a legitimate crew removal**, so the integrity check at the next
+  save doesn't raise an alarm for it.
+- **A dweller who joins the crew is switchable immediately.** Any mid-round crew change now sends
+  the crew list to the players again. The returning bot counts as a new, unclaimed crew member.
+- **Other DLCs still switch CrewSwap off** (`OFF: an unsupported DLC content package is enabled`).
+- **The Home & Harbor version check only warns**, like the LuaCs one; the patch-install audit still
+  switches CrewSwap off if a DLC method it patches has changed.
+- **Turning the DLC on or off needs a server restart.**
+- CrewSwap stays out of Ironman campaigns, Home & Harbor or not: moves there are left to vanilla.
+- Clicks on characters who aren't on the player team (outpost dwellers) are left to vanilla.
+
+### Known limits
+
+- With `owncharacters allow`, an offline player's own bot is still refused: their campaign data can
+  only be dropped through their connected client. This is by design.
+
+### Not yet tested
+
+- The port and the Home & Harbor support are covered by unit tests and start-up self-tests. They
+  have not been played through with real clients yet.
+
 ## [0.11.0] - beta
 
 **Game version.** CrewSwap now targets Barotrauma **1.15.33.x** (the DLC Companion Update) with

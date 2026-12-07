@@ -9,7 +9,11 @@ console. When something looks wrong, check the **server console** first.
 |---|---|
 | `CrewSwap is off: the server's Lua sandbox is on` (chat) or `OFF: the server's Lua sandbox is on` (console) | [Server Lua sandbox is on](#the-servers-lua-sandbox-is-on) |
 | `CrewSwap is off until it's updated for this game version` | [Version mismatch](#crewswap-is-off-for-this-game-version) |
-| `CrewSwap is off: the Home & Harbor DLC is enabled` | [DLC enabled](#the-home--harbor-dlc-is-enabled) |
+| `CrewSwap is off: the DLC <name> is not supported yet.` | [Unsupported DLC](#an-unsupported-dlc-is-enabled) |
+| `CrewSwap is off: Home & Harbor is enabled but its code didn't load` | [Home & Harbor code didn't load](#home--harbor-is-enabled-but-its-code-didnt-load) |
+| `CrewSwap is off: it couldn't tell whether Home & Harbor is enabled` or `... it could not check the enabled DLC` | [DLC check failed](#crewswap-couldnt-check-the-dlc) |
+| `... can't be sent to the outpost ...` or `... stays in the crew ...` | [A crew member won't go to the outpost](#a-crew-member-wont-go-to-the-outpost) |
+| `WARNING: built for Home & Harbor ...` (console) | [Different Home & Harbor version](#different-home--harbor-version) |
 | `CrewSwap is off until an admin restarts the server` | [Switched itself off](#crewswap-switched-itself-off-fail) |
 | `Integrity check failed (...)`, `Integrity check failed: ...` or `The round can't start: an integrity check failed` | [Integrity alarm](#integrity-alarm-and-lockdown) |
 | `This server uses CrewSwap. To switch between crew, subscribe to and enable the "LuaCsForBarotrauma" ...` | [LuaCs missing on a player's game](#luacs-missing-on-a-players-game) |
@@ -53,20 +57,96 @@ and start it again. The LuaCs line must then say `Lua sandbox is disabled`. Comm
 
 Players never need this setting.
 
-## The Home & Harbor DLC is enabled
+## An unsupported DLC is enabled
 
 **Chat**, at every round start:
 
 ```text
-[CrewSwap] CrewSwap is off: the Home & Harbor DLC is enabled and isn't supported yet.
+[CrewSwap] CrewSwap is off: the DLC <name> is not supported yet.
 ```
 
-**Server console:** `[CrewSwap] OFF: a DLC content package is enabled (<package name>)`.
+**Server console:** `[CrewSwap] OFF: an unsupported DLC content package is enabled (<name>)`.
 
-The DLC can turn crew members into outpost dwellers in the middle of a round, which CrewSwap
-doesn't know how to handle yet, so it stays off (no patches, plain vanilla) while any DLC content
-package is enabled on the server. Disable the DLC package on the server to use CrewSwap. DLC
-support is planned for a later version.
+CrewSwap supports the Home & Harbor DLC and no other. Any other DLC could change the crew in ways
+CrewSwap has never been checked against, so it stays off (no patches, plain vanilla) while one is
+enabled on the server. Disable that DLC package on the server and restart to use CrewSwap.
+
+## Home & Harbor is enabled but its code didn't load
+
+**Chat**, at every round start:
+
+```text
+[CrewSwap] CrewSwap is off: Home & Harbor is enabled but its code didn't load (see the server console).
+```
+
+**Server console:** `[CrewSwap] OFF: Home & Harbor is enabled but its code is not loaded`.
+
+The Home & Harbor package is enabled, but the DLC's own code isn't running, so CrewSwap can't
+guard its crew moves and stays off. Look earlier in the server console for the DLC's own
+loading lines and any errors from it. The usual cause is an incomplete copy of the DLC on the
+server: copy the whole `DLC/Home & Harbor` folder again from a game install that owns the DLC
+(see [Server install](server-install.md#home--harbor-dlc)) and restart.
+
+## CrewSwap couldn't check the DLC
+
+**Chat**, at every round start, one of:
+
+```text
+[CrewSwap] CrewSwap is off: it couldn't tell whether Home & Harbor is enabled (see the server console).
+[CrewSwap] CrewSwap is off: it could not check the enabled DLC (see the server console).
+```
+
+**Server console**, one of:
+
+```text
+[CrewSwap] OFF: the Home & Harbor code is loaded but no Home & Harbor package is enabled (detectors disagree)
+[CrewSwap] OFF: could not classify an enabled content package (<name>): <error>
+```
+
+CrewSwap couldn't tell for certain whether Home & Harbor is enabled, so it stays off rather than
+guess. The first line usually means the DLC package was renamed or moved. Check that the folder
+is still `DLC/Home & Harbor` and restart. If it keeps happening, please
+[report it](#reporting-a-problem) with the console lines.
+
+## Different Home & Harbor version
+
+**Server console**, at start-up, after `[CrewSwap] Home & Harbor DLC <version> enabled`:
+
+```text
+[CrewSwap] WARNING: built for Home & Harbor <expected>, running on <found>; continuing
+```
+
+CrewSwap was tested with one Home & Harbor version (listed in
+[Requirements](requirements.md)). The DLC's code ships with the game build, so another version
+only gets this warning. If a method CrewSwap patches in the DLC has changed, the patch check
+still [switches CrewSwap off](#crewswap-switched-itself-off-fail).
+
+## A crew member won't go to the outpost
+
+With Home & Harbor, CrewSwap checks every move of a crew member to an outpost. A refused move is
+announced in chat with the reason, and the console logs
+`[CrewSwap] dlc: refused move of <name> (<reason>)` (or `refused convert of` for a DLC event):
+
+| Chat line | Reason | What to do |
+|---|---|---|
+| `<name> can't be sent to the outpost: <player> is playing them.` | `driven` | The player switches to someone else first. Always refused. |
+| `<name> can't be sent to the outpost: they're dead.` | `dead` | Always refused. |
+| `<name> is <player>'s own character and stays in the crew.` | `player` | `owncharacters` is `refuse` (the default). See [Admin commands](admin.md#crewswap-owncharacters-refuseallow). |
+| `<name> is <player>'s own character and stays in the crew while <player> is offline.` | `owneroffline` | Even with `owncharacters allow`, the player must be connected. |
+| `<name> is <player>'s own character and stays in the crew while CrewSwap is locked down.` | `locked` | Clear the [integrity lockdown](#integrity-alarm-and-lockdown) first. |
+| `<name> stays in the crew: their wallet still holds <amount> mk, ...` | `wallet` | `dwellerwallet` is `refuse`: empty the bot's wallet first. |
+| `<name> stays in the crew: they belong to <player>, and only <player> or an admin can send them to the outpost.` | `claimed` | `claimedbots` is `claimant`. |
+
+The DLC may post its own "moved to the outpost" line just before CrewSwap's; the character
+still stays in the crew.
+
+If the console says `[CrewSwap] dlc: guard error, move refused: ...` (or `conversion refused`),
+CrewSwap's check itself failed and refused the move to stay safe. Please
+[report it](#reporting-a-problem) with the console lines.
+
+If the console says `[CrewSwap] home <name> is not crew (team <n>)`, a player's character has
+ended up outside the crew, which the checks above should prevent. That player gets no body back
+from it. Run `!crewswap check` and [report it](#reporting-a-problem).
 
 ## CrewSwap is off for this game version
 
@@ -86,11 +166,11 @@ There's no `patches installed` line after it. `<reason>` is one of:
 
 | Reason | Meaning |
 |---|---|
-| `game 1.15.34.0` (for example) | The server runs a different Barotrauma version than this CrewSwap release was built for. A server still on 1.13.5 also lands here: use CrewSwap 0.10.0 there. |
+| `game 1.15.33.2` (for example) | The server runs a different Barotrauma version than this CrewSwap release was built for. A server still on 1.15.33 lands here: use CrewSwap 0.11.0 there (0.10.0 for 1.13.5). |
 | `version read failed: ...` | CrewSwap couldn't read the game version. (An unreadable LuaCs version only gives the warning in [Different LuaCs version](#different-luacs-version).) |
 
 A different LuaCs version is **not** on this list: it only logs a warning (see
-[Different LuaCs version](#different-luacs-version)). A sandboxed server and an enabled DLC have
+[Different LuaCs version](#different-luacs-version)). A sandboxed server and an unsupported DLC have
 their own messages (above). If CrewSwap can't even list the enabled content packages, the
 console says `[CrewSwap] OFF: cannot list the enabled content packages: ...` instead.
 
@@ -165,8 +245,9 @@ the console).
 CrewSwap does this when it finds something it can't safely work around. Common reasons:
 
 - `patch crewswap.<name> (...)`: a game method CrewSwap patches has changed. This usually means
-  a game hotfix: the version gate accepts any 1.15.33.x revision, but a hotfix can still change
-  a method. `untyped patch ...` means a CrewSwap patch has no parameter types, which CrewSwap
+  a game hotfix: the version gate accepts any 1.15.34.x revision, but a hotfix can still change
+  a method. With Home & Harbor, the patch can also be a `crewswap.dlc.*` one, meaning the DLC's
+  code changed. `untyped patch ...` means a CrewSwap patch has no parameter types, which CrewSwap
   refuses (only a damaged or edited copy can cause it).
 - `loading crewswap.server.<module>: ...`: one of CrewSwap's files failed to load. A
   damaged or partial install is the usual cause.
@@ -211,8 +292,9 @@ before the save is written. It checks that:
 
 - no crew member is stored twice (as both a player character and a bot, or twice in one place)
 - every crew member from the start of the round is still there, unless they died permanently
-  (Permadeath), were fired, or were replaced on purpose (a vanilla "create new character", or a
-  bot taking over as a Permadeath player's new character)
+  (Permadeath), were fired, were replaced on purpose (a vanilla "create new character", or a
+  bot taking over as a Permadeath player's new character), or left the crew for an outpost
+  (Home & Harbor)
 - CrewSwap's own records only refer to crew members that exist
 
 It also checks each save as it's loaded, for the same crew member appearing twice.
@@ -346,7 +428,8 @@ couldn't be installed. Switching stays off for that player until it's fixed:
 ```
 
 This appears once per round. It's expected: CrewSwap doesn't support Ironman yet and stays off,
-so Ironman plays exactly as vanilla. Ironman support may come in a later version.
+so Ironman plays exactly as vanilla, including every Home & Harbor crew move. Ironman support
+may come in a later version.
 
 ## Clicking a row does nothing
 
@@ -400,7 +483,9 @@ Please open an issue on
 - the CrewSwap version, the game version and the LuaCs version (from the
   `[CrewSwap] running on game ...` console line), and the server's LuaCs line
   (`LuaCs running state entered ... Lua sandbox is ...`)
-- the respawn mode, and the pool, protect and offlinebots settings (`!crewswap status`)
+- the respawn mode, and the CrewSwap settings (`!crewswap status`)
+- whether the Home & Harbor DLC is enabled, and its version (the `[CrewSwap] Home & Harbor DLC ...`
+  console line)
 - every `[CrewSwap]` line from the server console around the problem
 - from players, the `[CrewSwap]` lines from their F3 console
 - what you did and what you expected

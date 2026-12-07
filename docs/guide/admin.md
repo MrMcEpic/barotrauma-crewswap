@@ -7,7 +7,7 @@ before the list:
   `!crewswap` on its own or followed by a space), from anyone, so it never appears in public chat.
   A message like `!crewswapper` isn't a command and shows as normal. The one exception: when
   CrewSwap is off at start-up (a different game version, an unreadable game version, the
-  server's Lua sandbox on, or a DLC enabled), its chat commands are not loaded, so
+  server's Lua sandbox on, or an unsupported DLC enabled), its chat commands are not loaded, so
   `!crewswap` messages show in chat and get no reply. Check the server console for the
   `[CrewSwap] OFF: ...` line (see [Troubleshooting](troubleshooting.md)).
 - **Replies are private.** Only the sender sees them. The exceptions are a settings change,
@@ -22,7 +22,7 @@ before the list:
 ## Summary
 
 ```text
-!crewswap status | pool shared|own | protect on|off | offlinebots on|off | owner "<character>" "<player>" | check
+!crewswap status | pool shared|own | protect on|off | offlinebots on|off | owncharacters refuse|allow | dwellerwallet bank|mover|refuse | claimedbots allow|claimant | finalecheck warn|block | owner "<character>" "<player>" | check
 ```
 
 | Command | Who | What it does |
@@ -34,6 +34,10 @@ before the list:
 | `!crewswap protect off` | Admin | Players' own characters join the pool while their owner plays someone else |
 | `!crewswap offlinebots on` | Admin | Offline players' characters spawn as AI bots each round (default) |
 | `!crewswap offlinebots off` | Admin | Offline players' characters don't spawn (vanilla behaviour) |
+| `!crewswap owncharacters refuse\|allow` | Admin | Home & Harbor: whether a player's own character can be sent to an outpost (default `refuse`) |
+| `!crewswap dwellerwallet bank\|mover\|refuse` | Admin | Home & Harbor: where the money of a bot sent to an outpost goes (default `bank`) |
+| `!crewswap claimedbots allow\|claimant` | Admin | Home & Harbor: who may send a claimed bot to an outpost (default `allow`) |
+| `!crewswap finalecheck warn\|block` | Admin | Home & Harbor: what a failed integrity check before the DLC's finale does (default `warn`) |
 | `!crewswap owner "<character>" "<player>"` | Admin | Gives a crew member to a player (for `own` mode) |
 | `!crewswap check` | Admin | Runs the integrity check now and lifts an integrity lockdown if it passes (with a FAIL also on record, the lobby hold is released, so rounds can start again, but CrewSwap stays off (switching disabled) until the FAIL is fixed and the server restarted) |
 
@@ -44,8 +48,12 @@ admin-only message), for example:
 [CrewSwap] Usage: !crewswap pool shared|own
 [CrewSwap] Usage: !crewswap protect on|off
 [CrewSwap] Usage: !crewswap offlinebots on|off
+[CrewSwap] Usage: !crewswap owncharacters refuse|allow
+[CrewSwap] Usage: !crewswap dwellerwallet bank|mover|refuse
+[CrewSwap] Usage: !crewswap claimedbots allow|claimant
+[CrewSwap] Usage: !crewswap finalecheck warn|block
 [CrewSwap] Usage: !crewswap owner "<character>" "<player>"
-[CrewSwap] Usage: !crewswap status | pool shared|own | protect on|off | offlinebots on|off | owner "<character>" "<player>" | check
+[CrewSwap] Usage: !crewswap status | pool shared|own | protect on|off | offlinebots on|off | owncharacters refuse|allow | dwellerwallet bank|mover|refuse | claimedbots allow|claimant | finalecheck warn|block | owner "<character>" "<player>" | check
 ```
 
 ## `!crewswap status`
@@ -55,6 +63,13 @@ admin-only message), for example:
 ```
 
 `Offline players: AI bots` becomes `Offline players: not spawned` when `offlinebots` is off.
+
+When the server runs with the Home & Harbor DLC, the line goes on with the four
+[Home & Harbor settings](#home--harbor-settings), for example (on one line):
+
+```text
+[CrewSwap] CrewSwap is active. Crew pool: shared. Home protection: on. Offline players: AI bots. Home & Harbor: Players' own characters to the outpost: refused. An outpost dweller's wallet: goes to the bank. Claimed bots to the outpost: any manager (the claimant is told). Integrity check before the finale: warns admins.
+```
 
 - `inactive right now` in place of `active` means CrewSwap is loaded but not running. This is
   normal before a campaign is loaded, in a non-campaign round, or under Ironman.
@@ -166,6 +181,94 @@ Things to know:
 - Outside a running CrewSwap campaign (Ironman, a version mismatch, a lockdown or a FAIL) nothing
   spawns, and the campaign behaves as vanilla.
 
+## Home & Harbor settings
+
+Four settings decide what CrewSwap allows when the
+[Home & Harbor](requirements.md#home--harbor) DLC moves crew members to an outpost. Like the
+others they are admin-only, announced to everyone and saved in the [config file](#the-config-file).
+They can be set and are shown in `!crewswap status` with or without the DLC, but they only take
+effect while the DLC is enabled; without it the announcement ends with
+`(Takes effect only while the Home & Harbor DLC is enabled.)`. Changing one takes effect
+immediately.
+
+Whatever the settings say, CrewSwap **always** refuses to send to an outpost a character that
+someone is playing right now, and a dead crew member. Every refusal is announced in chat with
+the reason (see [Differences from vanilla](vanilla-differences.md#home--harbor)), and the console
+logs `[CrewSwap] dlc: refused move of <name> (<reason>)`. In Ironman campaigns CrewSwap is off and
+leaves every move to vanilla.
+
+### `!crewswap owncharacters refuse|allow`
+
+```text
+[CrewSwap] Players' own characters can't be sent to the outpost.
+[CrewSwap] Players' own characters that nobody is playing can be sent to the outpost; their player then gets a new character.
+```
+
+- **`refuse`** (default): a player's own character (their home body while they play someone else,
+  or their offline bot) always stays in the crew.
+- **`allow`:** it may go when nobody is playing it **and its player is connected** and CrewSwap is
+  active. CrewSwap then drops that player's campaign character, as vanilla's "create a new
+  character" does, and the player gets a fresh character. Chat says
+  `[CrewSwap] <name> was <player>'s own character and now lives in the outpost; <player> gets a new character.`
+
+Even with `allow`, an **offline player's own bot is still refused** (the character can only be
+handed over while its player is connected), as is a player's own character during an integrity
+lockdown. This is by design.
+
+### `!crewswap dwellerwallet bank|mover|refuse`
+
+```text
+[CrewSwap] A bot sent to the outpost leaves its money in the campaign bank.
+[CrewSwap] A bot sent to the outpost gives its money to the player who sent it.
+[CrewSwap] A bot with money in its wallet can't be sent to the outpost.
+```
+
+CrewSwap gives every bot its own wallet, which vanilla would lose when the bot becomes a dweller.
+
+- **`bank`** (default): the money goes to the campaign bank, with a chat line
+  (`<name>'s <amount> mk went to the campaign bank.`).
+- **`mover`:** the money goes to the character currently played by the player who sent the bot.
+  When that player isn't known (an event, the console, a cheat command) or has no living
+  character, it goes to the bank instead.
+- **`refuse`:** a bot with money in its wallet stays in the crew until its wallet is empty.
+
+### `!crewswap claimedbots allow|claimant`
+
+```text
+[CrewSwap] Any manager can send a claimed bot to the outpost; the claimant is told.
+[CrewSwap] Only its claimant or an admin can send a claimed bot to the outpost.
+```
+
+This only matters in the `own` [pool](#crewswap-pool-sharedown), where bots can be claimed.
+
+- **`allow`** (default): anyone the game lets manage the outpost may send a claimed bot; chat
+  names the claimant (`<name>, claimed by <player>, was sent to the outpost by <mover>.`).
+- **`claimant`:** only the bot's claimant or an admin may send it. A move whose requester isn't
+  known (an event, the console, a cheat command) is allowed, with the same notice.
+
+### `!crewswap finalecheck warn|block`
+
+```text
+[CrewSwap] A failed integrity check before the Home & Harbor finale only warns the admins.
+[CrewSwap] A failed integrity check before the Home & Harbor finale blocks the save and reloads the campaign.
+```
+
+The DLC's finale saves the campaign itself, about 14 seconds after the ending starts. CrewSwap
+runs an [integrity check](#crewswap-check) when the ending starts and around that save.
+
+- **`warn`** (default): a failure is logged and the connected admins are told in chat, but the
+  finale is saved.
+- **`block`:** a failure blocks the save like any other save: the campaign reloads and CrewSwap
+  locks down (clear it with `!crewswap check`, then replay from the last good save). Whether the
+  reloaded campaign offers the ending again is untested, which is why `warn` is the default.
+
+### Who sent the bot
+
+CrewSwap learns which player asked for a move from the DLC's own network request. If it can't
+(the console says `requester detection unavailable ...` once at start-up), `mover` pays the bank
+and `claimant` allows the move with the notice. Nothing else depends on it. Moves that come from
+events always count as "requester unknown".
+
 ## `!crewswap owner "<character>" "<player>"`
 
 Makes a player the owner of a crew member. This matters in `own` pool mode.
@@ -217,7 +320,7 @@ crew member is stored exactly once and that nobody has gone missing (see
 
 ## The config file
 
-The `pool`, `protect` and `offlinebots` settings are **server-wide** (shared by every campaign on the server).
+All the settings (`pool`, `protect`, `offlinebots` and the four Home & Harbor ones) are **server-wide** (shared by every campaign on the server).
 They are saved to:
 
 ```text
@@ -232,16 +335,22 @@ text:
 pool=shared
 protect=on
 offlinebots=on
+owncharacters=refuse
+dwellerwallet=bank
+claimedbots=allow
+finalecheck=warn
 ```
 
-- Values are lowercase (`shared`, `own`, `on`, `off`); anything else falls back to the default.
+- Values are lowercase (`shared`, `own`, `on`, `off`, and the words above for the Home & Harbor
+  settings); anything else falls back to the default.
   (The chat commands, by contrast, are case-insensitive.)
-- **Defaults:** `pool=shared`, `protect=on`, `offlinebots=on`. If the file is missing, or a line
-  is missing or unreadable, the default is used for that setting. A `config.txt` written before
-  `offlinebots` existed therefore reads as `offlinebots=on`.
+- **Defaults:** `pool=shared`, `protect=on`, `offlinebots=on`, `owncharacters=refuse`,
+  `dwellerwallet=bank`, `claimedbots=allow`, `finalecheck=warn`. If the file is missing, or a line
+  is missing or unreadable, the default is used for that setting. A `config.txt` written by an
+  older CrewSwap therefore reads as the defaults for the settings it doesn't have.
 - CrewSwap reads the file **once, at server start**. The console shows
-  `[CrewSwap] admin: config: pool=shared protect=on offlinebots=on (from file)`, or `(defaults)` when there is
-  no file. To edit it by hand, stop the server first. Otherwise just use the chat commands,
+  `[CrewSwap] admin: config: pool=shared protect=on offlinebots=on owncharacters=refuse dwellerwallet=bank claimedbots=allow finalecheck=warn (from file)`,
+  or `(defaults)` when there is no file. To edit it by hand, stop the server first. Otherwise just use the chat commands,
   which write the file for you.
 
 ## Other files in the save folder
