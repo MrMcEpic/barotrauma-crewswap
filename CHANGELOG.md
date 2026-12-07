@@ -4,7 +4,7 @@ All notable changes to CrewSwap are listed here. Versions follow the `modversion
 package. The full, more detailed changelog lives in the
 [documentation](https://mrmcepic.github.io/barotrauma-crewswap/book/changelog.html).
 
-## [Unreleased]
+## [0.12.0] - beta
 
 **Game version.** CrewSwap now targets Barotrauma **1.15.34.x** (tested on 1.15.34.1) with
 **LuaCsForBarotrauma 1.0.122** (Workshop 2559634234), and supports the **Home & Harbor** DLC.
