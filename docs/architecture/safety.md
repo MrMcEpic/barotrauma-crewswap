@@ -27,9 +27,9 @@ tested against one game version, one LuaCsForBarotrauma version and one Home & H
 recorded in `shared/build.lua`. Only the game version is enforced; the other two are advisory:
 
 ```lua
-EXPECT_GAME = '1.15.34',    -- any 1.15.34.x revision
-EXPECT_LUACS = '1.0.122',   -- the LuaCsForBarotrauma package modversion, compared exactly
-EXPECT_HH = '1.28.1',       -- the Home & Harbor package modversion, dotted-prefix match
+EXPECT_GAME = '1.15.41',    -- any 1.15.41.x revision
+EXPECT_LUACS = '1.0.125',   -- the LuaCsForBarotrauma package modversion, compared exactly
+EXPECT_HH = '1.29.6',       -- the Home & Harbor package modversion, dotted-prefix match
 ```
 
 At load, `server/main.lua` checks, in this order:
@@ -99,11 +99,14 @@ reads and writes text). The 20 backups are a safety guarantee, so CrewSwap requi
 need nothing unsafe: the crew-list hooks work in the default sandbox. The cost, documented for
 admins, is that every Lua mod on that server runs unrestricted.
 
-Clients do not run their own version gate. The game handshake already refuses a client whose game
+Clients run a smaller gate of their own. The game handshake already refuses a client whose game
 version differs from the server's, and sandboxed client Lua can't reach most of what the server
-reads.
-Instead the client feature-probes its patches and reports the result together with its `BUILD` in
-its hello (see [Networking](networking.md)).
+reads, so the client only compares `GameMain.Version` with `EXPECT_GAME` (`core/version`
+`gameMatches`) and, on a mismatch, leaves the crew list to vanilla. If the sandbox refuses to
+read the version, the client relies on the server's gate. The client also does nothing to the crew
+list until the server has answered its hello with a `crewswap.state`. Besides that, the client
+feature-probes its patches and reports the result together with its `BUILD` in its hello (see
+[Networking](networking.md)).
 
 **Design decision.** A server pinned to an old game version would stop players whose clients
 auto-update from joining. So the server updates with everyone, and on a new game version the mod
@@ -116,7 +119,7 @@ while a LuaCs change that does break a patch is already caught by the patch-inst
 
 Every server `Hook.Patch` goes through `P.patch` in `server/patch.lua`, which wraps it in `pcall`.
 A patch that does not resolve (a renamed method or changed signature, typically from a game hotfix,
-since the gate accepts any 1.15.34.x revision; in Home & Harbor mode also a changed DLC method,
+since the gate accepts any 1.15.41.x revision; in Home & Harbor mode also a changed DLC method,
 `crewswap.dlc.*`) calls `CS.fail('patch <id> (<class>.<method>): ...')`.
 The console prints `patches installed: N/N` at load; anything less than all of them means the mod
 is off.

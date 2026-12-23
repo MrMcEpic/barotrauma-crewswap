@@ -13,7 +13,7 @@ end
 
 -- The Home & Harbor DLC package, with the values of DLC/Home & Harbor/filelist.xml.
 local function HH(o)
-  return pkg('Home & Harbor Expansion', '1.28.1.0', { Dir = 'DLC/Home & Harbor', CheckSteamAppOwnership = true,
+  return pkg('Home & Harbor Expansion', '1.29.6.0', { Dir = 'DLC/Home & Harbor', CheckSteamAppOwnership = true,
     SteamDlcAppId = 'Some<AppId>(3714450)' }, o)
 end
 local function merge(a, b) for k, x in pairs(b or {}) do a[k] = x end return a end
@@ -29,7 +29,7 @@ local function boot(o)
   if o.csActive == nil then _G.CSActive = true end
   _G.ChatMessageType = { Server = 'server' }
   _G.Hook = { Add = function(name, id, fn) env.hooks[#env.hooks + 1] = { name = name, id = id, fn = fn } end }
-  local g = o.game or { 1, 15, 34, 1 }
+  local g = o.game or { 1, 15, 41, 0 }
   env.registered = {}
   _G.LuaUserData = {
     RegisterType = function(name)
@@ -52,7 +52,7 @@ local function boot(o)
       error('unexpected CreateStatic ' .. tostring(name))
     end,
   }
-  local packages = o.packages or { pkg('LuaCsForBarotrauma', '1.0.122'), pkg('CrewSwap', '0.1.0') }
+  local packages = o.packages or { pkg('LuaCsForBarotrauma', '1.0.125'), pkg('CrewSwap', '0.1.0') }
   _G.Game = {
     SaveFolder = '/save', GameSession = nil, ServerSettings = { IronmanModeActive = false },
     SendMessage = function(text) env.chat[#env.chat + 1] = text end,
@@ -108,7 +108,7 @@ return {
  end,
  ['main: right versions log game, rev and LuaCs and load the modules'] = function(t)
    local e = boot()
-   t.ok(e.has('[CrewSwap] running on game 1.15.34.1 (rev 9a0a459131), LuaCs 1.0.122'), table.concat(e.lines, '\n'))
+   t.ok(e.has('[CrewSwap] running on game 1.15.41.0 (rev 9a0a459131), LuaCs 1.0.125'), table.concat(e.lines, '\n'))
    t.ok(not e.has('WARNING'))
    t.ok(not e.has('OFF:'))
    t.eq(e.CS.versionOk, true); t.eq(e.modulesLoaded, 1)
@@ -120,7 +120,7 @@ return {
  end,
  ['main: other LuaCs package version warns and carries on'] = function(t)
    local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.130') } })
-   t.ok(e.has('built for LuaCs 1.0.122, running on 1.0.130'))
+   t.ok(e.has('built for LuaCs 1.0.125, running on 1.0.130'))
    t.eq(e.CS.versionOk, true)
  end,
  ['main: unreadable git revision is only logged as ?'] = function(t)
@@ -136,19 +136,19 @@ return {
    t.eq(e.CS.versions.homeHarbor, nil)
  end,
  ['main: Home & Harbor with its code loaded -> active, DLC mode'] = function(t)
-   local e = boot({ dlcTypes = true, packages = { pkg('LuaCsForBarotrauma', '1.0.122'), HH() } })
-   t.ok(e.has('[CrewSwap] Home & Harbor DLC 1.28.1.0 enabled'), table.concat(e.lines, '\n'))
+   local e = boot({ dlcTypes = true, packages = { pkg('LuaCsForBarotrauma', '1.0.125'), HH() } })
+   t.ok(e.has('[CrewSwap] Home & Harbor DLC 1.29.6.0 enabled'), table.concat(e.lines, '\n'))
    t.ok(not e.has('OFF:')); t.ok(not e.has('WARNING'))
    t.eq(e.CS.versionOk, true); t.eq(e.modulesLoaded, 1)
-   t.eq(e.CS.dlc.homeHarbor, true); t.eq(e.CS.dlc.version, '1.28.1.0')
-   t.eq(e.CS.dlc.name, 'Home & Harbor Expansion'); t.eq(e.CS.versions.homeHarbor, '1.28.1.0')
+   t.eq(e.CS.dlc.homeHarbor, true); t.eq(e.CS.dlc.version, '1.29.6.0')
+   t.eq(e.CS.dlc.name, 'Home & Harbor Expansion'); t.eq(e.CS.versions.homeHarbor, '1.29.6.0')
    local seen = {}
    for _, n in ipairs(e.registered) do seen[n] = true end
    t.ok(seen['HomeAndHarbor.Plugin']); t.ok(seen['HomeAndHarbor.OutpostDwellerManager'])
    t.ok(not e.has('no DLC enabled'))
  end,
  ['main: Home & Harbor enabled but its code is not loaded -> OFF'] = function(t)
-   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.122'), HH() } })
+   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.125'), HH() } })
    t.ok(e.has(V.HH_NOT_LOADED), table.concat(e.lines, '\n'))
    t.eq(e.CS.versionOk, false); t.eq(e.modulesLoaded, 0)
    e.roundStart()
@@ -156,33 +156,33 @@ return {
  end,
  ['main: an unknown DLC goes OFF, alone and next to Home & Harbor'] = function(t)
    local other = pkg('Deep Trouble', '1.0.0.0', { Dir = 'DLC/Deep Trouble', CheckSteamAppOwnership = true })
-   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.122'), other } })
+   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.125'), other } })
    t.ok(e.has(V.UNKNOWN_DLC_OFF .. ' (Deep Trouble)'), table.concat(e.lines, '\n'))
    t.eq(e.CS.versionOk, false); t.eq(e.modulesLoaded, 0)
    e.roundStart()
    t.eq(e.chat[1], '[CrewSwap] CrewSwap is off: the DLC Deep Trouble is not supported yet.')
-   local e2 = boot({ dlcTypes = true, packages = { pkg('LuaCsForBarotrauma', '1.0.122'), HH(), other } })
+   local e2 = boot({ dlcTypes = true, packages = { pkg('LuaCsForBarotrauma', '1.0.125'), HH(), other } })
    t.ok(e2.has(V.UNKNOWN_DLC_OFF), table.concat(e2.lines, '\n'))
    t.eq(e2.CS.versionOk, false); t.eq(e2.modulesLoaded, 0)
-   local e3 = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.122'), pkg('X', '1', { Dir = 'DLC/X' }) } })
+   local e3 = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.125'), pkg('X', '1', { Dir = 'DLC/X' }) } })
    t.ok(e3.has(V.UNKNOWN_DLC_OFF .. ' (X)')); t.eq(e3.CS.versionOk, false)
  end,
  ['main: a local mod named like Home & Harbor is not a DLC'] = function(t)
-   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.122'),
-     pkg('Home & Harbor Expansion', '1.28.1.0', { Dir = 'LocalMods/Home & Harbor' }) } })
+   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.125'),
+     pkg('Home & Harbor Expansion', '1.29.6.0', { Dir = 'LocalMods/Home & Harbor' }) } })
    t.ok(e.has('[CrewSwap] no DLC enabled'), table.concat(e.lines, '\n'))
    t.eq(e.CS.versionOk, true); t.eq(e.CS.dlc.homeHarbor, false)
  end,
  ['main: another Home & Harbor version only warns'] = function(t)
-   local e = boot({ dlcTypes = true, packages = { pkg('LuaCsForBarotrauma', '1.0.122'), HH({ ModVersion = '1.29.0.0' }) } })
-   t.ok(e.has('[CrewSwap] WARNING: built for Home & Harbor 1.28.1, running on 1.29.0.0; continuing'), table.concat(e.lines, '\n'))
+   local e = boot({ dlcTypes = true, packages = { pkg('LuaCsForBarotrauma', '1.0.125'), HH({ ModVersion = '1.29.0.0' }) } })
+   t.ok(e.has('[CrewSwap] WARNING: built for Home & Harbor 1.29.6, running on 1.29.0.0; continuing'), table.concat(e.lines, '\n'))
    t.ok(not e.has('OFF:'))
    t.eq(e.CS.versionOk, true); t.eq(e.CS.dlc.homeHarbor, true)
  end,
  ['main: Windows paths (backslash Dir and DlcDir) still classify Home & Harbor'] = function(t)
-   local e = boot({ dlcTypes = true, dlcDir = 'C:\\Game\\DLC', packages = { pkg('LuaCsForBarotrauma', '1.0.122'),
+   local e = boot({ dlcTypes = true, dlcDir = 'C:\\Game\\DLC', packages = { pkg('LuaCsForBarotrauma', '1.0.125'),
      HH({ Dir = 'C:\\Game\\DLC\\Home & Harbor', SteamDlcAppId = false, CheckSteamAppOwnership = false }) } })
-   t.ok(e.has('[CrewSwap] Home & Harbor DLC 1.28.1.0 enabled'), table.concat(e.lines, '\n'))
+   t.ok(e.has('[CrewSwap] Home & Harbor DLC 1.29.6.0 enabled'), table.concat(e.lines, '\n'))
    t.eq(e.CS.dlc.homeHarbor, true)
  end,
  ['main: Home & Harbor types without an enabled package -> OFF (detectors disagree)'] = function(t)
@@ -193,7 +193,7 @@ return {
  ['main: a package that cannot be classified fails closed'] = function(t)
    local bad = setmetatable({ Name = 'Weird' }, { __index = function(_, k)
      if k == 'CheckSteamAppOwnership' then error('cannot read') end end })
-   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.122'), bad } })
+   local e = boot({ packages = { pkg('LuaCsForBarotrauma', '1.0.125'), bad } })
    t.ok(e.has(V.DLC_ERROR_OFF), table.concat(e.lines, '\n'))
    t.eq(e.CS.versionOk, false); t.eq(e.modulesLoaded, 0)
  end,
@@ -227,10 +227,10 @@ return {
    t.eq(V.isDlcPackage({ CheckSteamAppOwnership = false, Dir = 'DLC\\Home & Harbor' }, 'DLC'), true)
  end,
  ['main: compareDlc warns only on another version'] = function(t)
-   t.eq(V.compareDlc('1.28.1.0', '1.28.1'), nil)
-   t.eq(V.compareDlc('1.28.1', '1.28.1'), nil)
-   t.ok(V.compareDlc('1.28.10.0', '1.28.1'):find('running on 1.28.10.0', 1, true))
-   t.ok(V.compareDlc('', '1.28.1'):find('running on unknown', 1, true))
-   t.ok(V.compareDlc(nil, '1.28.1'):find('running on unknown', 1, true))
+   t.eq(V.compareDlc('1.29.6.0', '1.29.6'), nil)
+   t.eq(V.compareDlc('1.29.6', '1.29.6'), nil)
+   t.ok(V.compareDlc('1.29.60.0', '1.29.6'):find('running on 1.29.60.0', 1, true))
+   t.ok(V.compareDlc('', '1.29.6'):find('running on unknown', 1, true))
+   t.ok(V.compareDlc(nil, '1.29.6'):find('running on unknown', 1, true))
  end,
 }

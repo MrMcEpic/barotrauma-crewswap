@@ -3,6 +3,59 @@
 All notable changes to CrewSwap are listed here. Versions follow the `modversion` of the content
 package.
 
+## 0.13.0 (beta)
+
+**Game version.** CrewSwap now targets Barotrauma **1.15.41.x** (tested on 1.15.41.0) with
+**LuaCsForBarotrauma 1.0.125** (Workshop 2559634234) and, optionally, the **Home & Harbor** DLC
+1.29.6. Use LuaCs 1.0.125 or newer: older LuaCs builds still hook the old `Character.Create` on game
+1.15.40 and later, so their character events don't work properly there. Game 1.15.34 is no
+longer supported; stay on 0.12.0 for it (see
+[Requirements](guide/requirements.md)). The server still needs `DisableLuaSandbox=true`, and Home
+& Harbor stays optional.
+
+### Fixed
+
+- **Crew rows no longer vanish on clients.** Whenever the game sent its crew list to the players
+  again (a player joining or rejoining, a bot hired, fired, renamed or moved to the reserve bench),
+  each client dropped the row of every crew member it took for a bot and didn't find in that list.
+  CrewSwap hands every crew body nobody is playing to the AI, so this hit a player's own character
+  while someone else drove it, offline players' bots, and your own character during the
+  round-start camera pan. The row was gone and couldn't be clicked, so there was no way to switch
+  back until the next round (see [Troubleshooting](guide/troubleshooting.md)). The client now puts a missing row back after two seconds, for every
+  crew member CrewSwap's crew list still names (alive, on the crew team and not on the reserve
+  bench), and logs `[CrewSwap] client: row for <name> vanished, restored` once per character per
+  round. A bot brought back from the reserve bench mid-round keeps a single entry.
+- **The crew list follows firing, hiring and benching.** The server now sends CrewSwap's crew list
+  to the players again whenever the bot roster changes, so a fired bot's row doesn't come back.
+  This runs whenever a campaign exists, also while CrewSwap is off in it (Ironman, a lockdown),
+  because clients still read that list.
+- **A click on a crew row CrewSwap doesn't know yet** (one that arrived before the server's crew
+  list) asks the server for the list again and says `That crew member is not in the list from the
+  server yet. Refreshing it; try again in a moment.`, instead of doing nothing.
+- A row rebuild that fails part-way no longer loses the row; it is restored like any other.
+
+### Changed
+
+- **Port to game 1.15.41.** `Character.Create` gained an `isLoadedFromSave` parameter in 1.15.40:
+  the AI patch now targets the 11-parameter overload, and offline players' bots are created with
+  that flag set the way vanilla's own player spawn sets it (the character has saved items or has
+  already had its starting items). `CrewManager.GetOutpostSpawnpoints()` no longer takes a team;
+  when it finds no outpost spawn point (it skips flooded rooms), the bot spawns on the main sub, as
+  vanilla does. The `offline-spawnpoints` selftest checks the new calls.
+- **The client waits for the server and checks the game version.** Until the server has answered
+  its hello, and on any game version other than the one the build targets, the client leaves the
+  crew list to vanilla: no restyling, rebuilds, row restores or intercepted clicks. If the client
+  can't read the game version (the default Lua sandbox may refuse it), it relies on the server's
+  version check.
+- `filelist.xml` targets `gameversion="1.15.41.0"`; `EXPECT_GAME = '1.15.41'`,
+  `EXPECT_LUACS = '1.0.125'` and `EXPECT_HH = '1.29.6'`.
+
+### Testing
+
+- The port and the crew-row fixes are covered by unit tests, start-up self-tests and a full
+  automated test run on a 1.15.41 dedicated server, with and without Home & Harbor. They have not
+  been played through with real clients yet.
+
 ## 0.12.0 (beta)
 
 **Game version.** CrewSwap now targets Barotrauma **1.15.34.x** (tested on 1.15.34.1) with

@@ -409,4 +409,63 @@ return {
     r.fn(nil, {}); t.eq(CS.stateDirty, true)
     t.ok(SW.flushState ~= nil)
   end,
+  ['roster watch: a fire, hire or bench re-sends the state once; quiet otherwise'] = function(t)
+    local _, SW = world(); local w = crew()
+    hello(w.ann, BUILD, true)
+    local function states() local n = 0; for _, s in ipairs(W.sent) do if s.m.name == 'crewswap.state' then n = n + 1 end end; return n end
+    local watch = W.hooks['think/crewswap.state.roster']
+    t.ok(watch ~= nil, 'think hook registered')
+    local base = states()
+    watch()
+    t.eq(states(), base, 'the first look only records the roster')
+    W.now = W.now + 1; watch()
+    t.eq(states(), base, 'unchanged roster: nothing sent')
+    W.bots = { w.b1.Info }   -- Bot2 fired (CrewManager.FireCharacter -> RemoveCharacterInfo)
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 1, 'one refresh')
+    local m = lastSent('crewswap.state').m
+    for _, e in ipairs(codec.decode(m)) do t.ok(e.id ~= 2, 'the fired bot is no longer listed') end
+    watch()
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 1, 'no repeat')
+    W.bots = { w.b1.Info }; w.b1.Info.IsOnReserveBench = true   -- benched: same ids, new status
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 2, 'a bench toggle refreshes too')
+    W.bots = { w.b2.Info, w.b1.Info }; w.b1.Info.IsOnReserveBench = nil
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 3)
+    W.bots = { w.b1.Info, w.b2.Info }   -- same roster, other order
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 3, 'order alone is no change')
+    -- Inactive (Ironman, lockdown) the hello is still answered, so the client heal keys on this
+    -- state: a fire must still drop the bot from it, or the heal would re-add the fired bot.
+    CS.active = false
+    W.bots = { w.b1.Info }
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 4, 'a fire while inactive still refreshes the state')
+    for _, e in ipairs(codec.decode(lastSent('crewswap.state').m)) do t.ok(e.id ~= 2, 'fired bot dropped while inactive') end
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 4, 'no repeat while inactive')
+    Game.GameSession.Campaign = nil   -- no campaign: nothing to watch
+    W.bots = {}
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 4, 'nothing without a campaign')
+    Game.GameSession.Campaign = W.campaign
+    W.now = W.now + 1; watch()
+    t.eq(states(), base + 4, 'a campaign coming back only records the roster')
+  end,
+  ['roster watch: a roster that cannot be read is logged once, not every poll'] = function(t)
+    local _, SW = world(); local w = crew()
+    hello(w.ann, BUILD, true)
+    local watch = W.hooks['think/crewswap.state.roster']
+    W.campaign.CrewManager.GetCharacterInfos = function() error('list broke') end
+    local lines = {}
+    local rp = print; print = function(s) lines[#lines + 1] = tostring(s) end
+    local ok, err = pcall(function() for _ = 1, 4 do W.now = W.now + 1; watch() end end)
+    print = rp
+    assert(ok, err)
+    local n = 0
+    for _, l in ipairs(lines) do if l:find('roster', 1, true) then n = n + 1 end end
+    t.eq(n, 1, 'one log line')
+  end,
 }

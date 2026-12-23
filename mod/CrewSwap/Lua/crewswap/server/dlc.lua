@@ -166,7 +166,7 @@ end
 -- new character" does (DiscardClientCharacterData: the info is marked Discarded and leaves the
 -- list; safety notes it as 'discarded'), and give the client a fresh info: client.CharacterInfo
 -- may still point at this character or at a bot they borrowed, and the next spawn uses it
--- (GameServer.cs:3054-3058, RespawnManager.cs:365).
+-- (GameServer.cs:3089-3092, RespawnManager.cs:365).
 -- The saved wallet goes first: vanilla banks a discarded character's balance at SavePlayers
 -- (MoveDiscardedCharacterBalancesToBank, MultiPlayerCampaign.cs:372) from its body or, when the
 -- body is gone (a dweller killed and despawned), from the saved WalletData. D.moveWallet already
@@ -238,7 +238,7 @@ end
 
 -- ---------- patches ----------
 
--- OutpostDwellerManager.MoveCrewMemberToDweller(Character) (ODM:837, void). A refusal skips it.
+-- OutpostDwellerManager.MoveCrewMemberToDweller(Character) (ODM:950, void). A refusal skips it.
 -- A guard error refuses too: a broken guard must not let a player's character be duplicated.
 P.patch('crewswap.dlc.tooutpost', 'HomeAndHarbor.OutpostDwellerManager', 'MoveCrewMemberToDweller', { 'Barotrauma.Character' }, function(_, p)
   local ok, allowed = pcall(D.guard, p['character'], 'move', true)
@@ -249,7 +249,7 @@ P.patch('crewswap.dlc.tooutpost', 'HomeAndHarbor.OutpostDwellerManager', 'MoveCr
   if not ok or not allowed then p.PreventExecution = true end
 end, Hook.HookMethodType.Before)
 
--- OutpostDwellerManager.ConvertNPCToDweller(Character, bool partOfBulkConversion) (ODM:594, bool).
+-- OutpostDwellerManager.ConvertNPCToDweller(Character, bool partOfBulkConversion) (ODM:645, bool).
 -- Refused: skipped, and the Lua return value (false) becomes the result. Allowed crew members go
 -- on to MoveCrewMemberToDweller, which acts; anyone else is left to vanilla.
 P.patch('crewswap.dlc.convert', 'HomeAndHarbor.OutpostDwellerManager', 'ConvertNPCToDweller', { 'Barotrauma.Character', 'System.Boolean' }, function(_, p)

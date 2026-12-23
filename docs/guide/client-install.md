@@ -7,7 +7,8 @@ CrewSwap itself downloads automatically when you join a server that runs it.
 
 1. Subscribe to
    [LuaCsForBarotrauma on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
-   (Workshop item 2559634234).
+   (Workshop item 2559634234). This CrewSwap build needs game 1.15.41 and LuaCsForBarotrauma
+   1.0.125 or newer; the Workshop keeps LuaCs up to date as long as you stay subscribed.
 2. **Enable it in the in-game mod list**, like any other mod. Since game 1.15 LuaCs is a normal
    content package (a native plugin): there is no launch option, installer or replaced game
    executable any more. If you set up the old LuaCs launch option for game 1.13 or earlier, remove

@@ -7,10 +7,11 @@ local P = require('crewswap.server.patch')
 local S = {}
 
 -- Character.Create(CharacterPrefab, Vector2, string seed, CharacterInfo, ushort id, bool isRemotePlayer,
--- bool hasAi, bool createNetworkEvent, RagdollParams, bool spawnInitialItems) (Character.cs:1623).
+-- bool hasAi, bool createNetworkEvent, RagdollParams, bool spawnInitialItems, bool isLoadedFromSave)
+-- (Character.cs:1649; isLoadedFromSave arrived in 1.15.40).
 local CREATE_SIG = { 'Barotrauma.CharacterPrefab', 'Microsoft.Xna.Framework.Vector2', 'System.String',
   'Barotrauma.CharacterInfo', 'System.UInt16', 'System.Boolean', 'System.Boolean', 'System.Boolean',
-  'Barotrauma.RagdollParams', 'System.Boolean' }
+  'Barotrauma.RagdollParams', 'System.Boolean', 'System.Boolean' }
 
 -- True when `ch` is an AICharacter driven by a HumanAIController.
 function S.isAIBody(ch)

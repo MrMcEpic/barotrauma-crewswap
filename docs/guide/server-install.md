@@ -10,7 +10,8 @@ server's Barotrauma data folder). CrewSwap is beta software.
 ## 1. Install LuaCsForBarotrauma and turn off the server sandbox
 
 CrewSwap needs [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
-(Workshop item 2559634234), version 1.0.122 for this CrewSwap build. Since game 1.15 it is a
+(Workshop item 2559634234), version 1.0.125 or newer for this CrewSwap build (older builds can't
+install CrewSwap's patches on game 1.15.41). Since game 1.15 it is a
 normal content package (a native plugin), not a replacement game executable.
 
 1. **Install the mod on the server.** Put the LuaCsForBarotrauma package in the server's
@@ -124,7 +125,7 @@ Start the server and look for these lines in the server console or log:
 ```text
 LuaCs running state entered. Running under commit <game build>, CSharp is <enabled|disabled>, Lua sandbox is disabled
 [CrewSwap] server loaded build <build>
-[CrewSwap] running on game 1.15.34.<n> (rev <game build>), LuaCs 1.0.122
+[CrewSwap] running on game 1.15.41.<n> (rev <game build>), LuaCs 1.0.125
 [CrewSwap] no DLC enabled
 [CrewSwap] save folder: <path>
 [CrewSwap] admin: config: pool=shared protect=on offlinebots=on owncharacters=refuse dwellerwallet=bank claimedbots=allow finalecheck=warn (defaults)
@@ -135,12 +136,12 @@ LuaCs running state entered. Running under commit <game build>, CSharp is <enabl
 
 - The first line is LuaCs's own. It must say `Lua sandbox is disabled`; if it says `enabled`,
   CrewSwap prints the sandbox `OFF` line from the table below instead of the rest.
-- `LuaCs 1.0.122` is the LuaCsForBarotrauma package version. `rev` is the game's own build
+- `LuaCs 1.0.125` is the LuaCsForBarotrauma package version. `rev` is the game's own build
   revision, printed for bug reports only.
 - `patches installed: N/N`, with both numbers the same, means every patch went in.
 - With Home & Harbor enabled, `no DLC enabled` reads `[CrewSwap] Home & Harbor DLC <version>
-  enabled` instead. If that version isn't the tested one (1.28.1), a `[CrewSwap] WARNING: built for
-  Home & Harbor 1.28.1, running on <version>; continuing` line follows. CrewSwap keeps running.
+  enabled` instead. If that version isn't the tested one (1.29.6), a `[CrewSwap] WARNING: built for
+  Home & Harbor 1.29.6, running on <version>; continuing` line follows. CrewSwap keeps running.
 - If the LuaCs version isn't the tested one, a `[CrewSwap] WARNING: built for LuaCs ...` line
   appears soon after the `running on game` line. CrewSwap keeps running; see the warning signs below.
   If the LuaCsForBarotrauma package can't be found, the line says `LuaCs unknown` and the

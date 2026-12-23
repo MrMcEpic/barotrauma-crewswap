@@ -30,7 +30,7 @@ deliberately ungated, so state never sticks after a lockdown.
 
 | Id | Target | When | Why |
 |---|---|---|---|
-| `crewswap.forceai` | `Barotrauma.Character.Create` (the 10-parameter overload: `CharacterPrefab, Vector2, String, CharacterInfo, UInt16, Boolean, Boolean, Boolean, RagdollParams, Boolean`) | Before | Set `hasAi = true` for campaign remote-player spawns, so every crew body is an `AICharacter` that can be handed back to the AI. |
+| `crewswap.forceai` | `Barotrauma.Character.Create` (the 11-parameter overload: `CharacterPrefab, Vector2, String, CharacterInfo, UInt16, Boolean, Boolean, Boolean, RagdollParams, Boolean, Boolean`; the last one, `isLoadedFromSave`, arrived in game 1.15.40) | Before | Set `hasAi = true` for campaign remote-player spawns, so every crew body is an `AICharacter` that can be handed back to the AI. |
 | `crewswap.ci.save` | `Barotrauma.CharacterInfo.Save(XElement)` | After | Add `crewswap_id` and the record's attributes to the `<Character>` element vanilla returns. |
 | `crewswap.ci.ctorxml` | `Barotrauma.CharacterInfo..ctor(ContentXElement, Identifier)` | After | Read them back when an info is built from XML (into `CS.pending`). |
 | `crewswap.mpc.load` | `Barotrauma.MultiPlayerCampaign.Load(XElement)` | After | Read `<CrewSwap>`, rebuild the registry, detect duplicate ids, fill gaps from the mirror. `GameMode` is not set yet here, so it works on the patch instance. |
@@ -142,8 +142,8 @@ classes with `CreateStatic` (`Timing`, `CoroutineManager`, `ConversationAction`,
 | Event | Used for |
 |---|---|
 | `roundStart` | Active recompute, notices, spawn audit, live-list check, offline bots, placement, state broadcast, integrity snapshot, per-round resets (server); control tracker reset (client). |
-| `roundEnd` | Client only: forget crew-list rows. Not used on the server, because LuaCs also fires it on `GameSession.LoadPreviousSave`. |
-| `think` | Join poll, hello watchdog, death and crew-down safety nets, the crew-state flush after a roster change, forgetting the Home & Harbor requester (server); control-change detection and row rebuilds (client). |
+| `roundEnd` | Client only: forget crew-list rows, the crew state and the row-restore bookkeeping. Not used on the server, because LuaCs also fires it on `GameSession.LoadPreviousSave`. |
+| `think` | Join poll, hello watchdog, death and crew-down safety nets, the crew-state flush after a roster change, the roster watch that re-sends the state after a fire, hire or bench, forgetting the Home & Harbor requester (server); control-change detection, row rebuilds and the crew-row heal (client). |
 | `chatMessage` | `!crewswap` commands; returning `true` swallows the message. |
 | `client.disconnected` | Stamp the owner's `seenAt` and track their home body for the offline wallet stash; release the body; forget the client's hello state. |
 | `character.created` | Respawn AI audit; bot wallet restore for bodies created outside `InitRound`. |

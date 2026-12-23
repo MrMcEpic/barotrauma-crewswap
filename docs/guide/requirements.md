@@ -4,15 +4,18 @@
 
 | Component | Version this CrewSwap build was made for |
 |---|---|
-| Barotrauma | **1.15.34.x** (any 1.15.34 revision; tested on 1.15.34.1). 1.15.33 is refused. |
-| LuaCsForBarotrauma | **1.0.122**, the Workshop mod ([Workshop item 2559634234](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)); other versions get a warning |
-| Home & Harbor DLC (optional) | **1.28.1** (tested); other versions get a warning. See [Home & Harbor](#home--harbor) |
+| Barotrauma | **1.15.41.x** (any 1.15.41 revision; tested on 1.15.41.0). 1.15.34 and other older games are refused. |
+| LuaCsForBarotrauma | **1.0.125 or newer** (tested with 1.0.125), the Workshop mod ([Workshop item 2559634234](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)); other versions get a warning, and 1.0.124 and older can't install CrewSwap's patches on game 1.15.41 |
+| Home & Harbor DLC (optional) | **1.29.6** (tested); other versions get a warning. See [Home & Harbor](#home--harbor) |
 
 Since game 1.15 ("DLC Companion Update"), Barotrauma supports code mods natively and LuaCs is an
 ordinary Workshop mod (a native plugin content package called **LuaCsForBarotrauma**). It no
 longer replaces the game's executable, and the old executable-replacing LuaCs is archived.
 CrewSwap 0.10.0 and older were built for game 1.13.5 with that old LuaCs; they don't run on 1.15.
-CrewSwap 0.11.0 was built for 1.15.33 and switches itself off on 1.15.34.
+CrewSwap 0.11.0 was built for 1.15.33, and 0.12.0 for 1.15.34; both switch themselves off on
+1.15.41. Game 1.15.40 changed `Character.Create`, and LuaCs builds before 1.0.125 still hook the
+old signature, so their character events don't work properly there; players and the server need **LuaCsForBarotrauma 1.0.125
+or newer**.
 
 CrewSwap reaches deep into the campaign's save code, so it is strict about the game version.
 When the server starts, CrewSwap checks, in this order:
@@ -22,7 +25,9 @@ When the server starts, CrewSwap checks, in this order:
   itself off**, says why in the console and in chat, and the campaign carries on as plain vanilla.
   See [Server Lua sandbox is on](troubleshooting.md#the-servers-lua-sandbox-is-on).
 - **Game version.** If it doesn't match, CrewSwap **turns itself off completely**. It installs
-  nothing and tells players in chat, and the campaign carries on as plain vanilla. See
+  nothing and tells players in chat, and the campaign carries on as plain vanilla. Each client
+  checks the game version too and leaves its crew list to vanilla on another version (the game
+  doesn't let players join a server on a different version anyway). See
   [Version mismatch](troubleshooting.md#crewswap-is-off-for-this-game-version).
 - **LuaCs version.** LuaCsForBarotrauma updates itself through the Workshop, so a different
   version doesn't turn CrewSwap off. It logs a warning in the server console and keeps going. Its

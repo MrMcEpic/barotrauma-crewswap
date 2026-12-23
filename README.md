@@ -13,11 +13,11 @@ character goes down.
 - [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3827463751)
 
 > [!IMPORTANT]
-> **Game 1.15.34:** CrewSwap 0.12.0 targets Barotrauma **1.15.34** with the **LuaCsForBarotrauma**
-> plugin 1.0.122, and supports the **Home & Harbor** DLC. The dedicated server needs LuaCs's
-> `DisableLuaSandbox=true` setting (players don't). CrewSwap 0.11.0 (game 1.15.33) switches itself
-> off on 1.15.34, and 0.10.0 and older were built for game 1.13.5. See the
-> [changelog](CHANGELOG.md).
+> **Game 1.15.41:** CrewSwap 0.13.0 targets Barotrauma **1.15.41** with the **LuaCsForBarotrauma**
+> plugin 1.0.125 or newer, and supports the optional **Home & Harbor** DLC. The dedicated server
+> needs LuaCs's `DisableLuaSandbox=true` setting (players don't). CrewSwap 0.12.0 (game 1.15.34)
+> switches itself off on 1.15.41, 0.11.0 was built for game 1.15.33, and 0.10.0 and older for game
+> 1.13.5. See the [changelog](CHANGELOG.md).
 
 > [!WARNING]
 > **CrewSwap is a beta.** All of the server-side logic is covered by unit tests and passed an
@@ -71,10 +71,10 @@ for every behaviour change while the mod is active.
 
 | | Needs |
 |---|---|
-| Game | Barotrauma **1.15.34.x** (tested on 1.15.34.1) |
-| Server | [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) (Workshop 2559634234, tested with **1.0.122**; other versions get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)) with **`DisableLuaSandbox=true`** set in the server's `Data/Mods/LuaCsForBarotrauma/SettingsData.xml`, plus CrewSwap |
+| Game | Barotrauma **1.15.41.x** (tested on 1.15.41.0) |
+| Server | [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234) (Workshop 2559634234, **1.0.125 or newer**, tested with 1.0.125; other versions get a start-up warning, see [Requirements](https://mrmcepic.github.io/barotrauma-crewswap/book/guide/requirements.html)) with **`DisableLuaSandbox=true`** set in the server's `Data/Mods/LuaCsForBarotrauma/SettingsData.xml`, plus CrewSwap |
 | Every player | LuaCsForBarotrauma enabled with its **default** settings, plus CrewSwap (downloaded automatically from the server, or subscribed on the Workshop) |
-| Home & Harbor DLC (optional) | Supported (tested with 1.28.1; another version only gets a start-up warning). As in vanilla, **every player who joins must own the DLC**. A dedicated server doesn't come with it: copy the `DLC/Home & Harbor` folder from a game install that owns the DLC into the server's game folder and enable it there. |
+| Home & Harbor DLC (optional) | Supported (tested with 1.29.6; another version only gets a start-up warning). As in vanilla, **every player who joins must own the DLC**. A dedicated server doesn't come with it: copy the `DLC/Home & Harbor` folder from a game install that owns the DLC into the server's game folder and enable it there. |
 
 Since game 1.15, LuaCs is a normal Workshop mod (a native plugin); it no longer replaces the
 game executable and needs no launch option. CrewSwap reads the LuaCsForBarotrauma version at
@@ -128,7 +128,7 @@ and [Client installation](https://mrmcepic.github.io/barotrauma-crewswap/book/gu
    ```text
    LuaCs running state entered. Running under commit ..., CSharp is ..., Lua sandbox is disabled
    [CrewSwap] server loaded build <version>
-   [CrewSwap] running on game 1.15.34.x (rev ...), LuaCs 1.0.122
+   [CrewSwap] running on game 1.15.41.x (rev ...), LuaCs 1.0.125
    [CrewSwap] no DLC enabled
    [CrewSwap] save folder: ...
    [CrewSwap] admin: config: pool=shared protect=on offlinebots=on owncharacters=refuse dwellerwallet=bank claimedbots=allow finalecheck=warn (defaults)
@@ -192,7 +192,7 @@ enabled. Settings are saved per server in `<save folder>/CrewSwap/config.txt`. D
 
 ```sh
 lua5.2 tests/run.lua           # run the unit tests (from the repository root)
-tools/package.sh 0.12.0 beta   # writes dist/CrewSwap-0.12.0.zip with BUILD 0.12.0-beta
+tools/package.sh 0.13.0 beta   # writes dist/CrewSwap-0.13.0.zip with BUILD 0.13.0-beta
 mdbook serve                   # preview the documentation (book.toml is at the root)
 ```
 

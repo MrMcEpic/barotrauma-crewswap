@@ -366,16 +366,20 @@ toggle are both on.
 
 ### The spawn
 
-`OB.spawnOne` mirrors vanilla's own player spawn (`GameServer.cs:3112-3160` in game 1.15) and
+`OB.spawnOne` mirrors vanilla's own player spawn (`GameServer.cs:3128-3160` in game 1.15.41) and
 mid-round respawn (`RespawnManager.RespawnCharacters`) minus `SetOwnerClient`:
 
 1. `info.TeamID = Team1` (before `Character.Create`, whose constructor copies it), a spawn point
    for the job on the main sub (or an outpost spawn point when the crew starts in the outpost:
-   `Level.ShouldSpawnCrewInsideOutpost(team, true)` and `CrewManager.GetOutpostSpawnpoints(team)`,
-   as `GameServer.cs:3099` does), and a cleared cause of death unless permanently dead. The job is
+   `Level.ShouldSpawnCrewInsideOutpost(team, true)` and `CrewManager.GetOutpostSpawnpoints()`,
+   which takes no team since game 1.15.40, as `GameServer.cs:3128-3133` does; it skips flooded
+   rooms and can come back empty, and then the main-sub point stands, as in vanilla), and a cleared
+   cause of death unless permanently dead. The job is
    the saved `ActualJob`, not a temporary job override.
-2. `Character.Create(info, pos, name, 0, false, true)`: not a remote player, with AI, so the body
-   is a plain bot with no owner.
+2. `Character.Create(info, pos, name, 0, false, true, nil, true, fromSave)`: not a remote player,
+   with AI, so the body is a plain bot with no owner. `fromSave` is the `isLoadedFromSave` flag game
+   1.15.40 added, set the way vanilla's player spawn sets it: true when the CCD has item data or
+   the info has already had its starting items.
 3. Health first, then saved inventory when the CCD has item data, otherwise job items; then
    orders, wallet, salary, ID card tags and talents (the order vanilla uses in 1.15).
 4. **`cd.HasSpawned = true` last.** From here on `SavePlayers` refreshes the CCD from this body.
@@ -456,7 +460,9 @@ With the DLC on, the crew can change in the middle of a round.
   comes back is a new, unclaimed crew member (its old claim and last placement are not kept).
 - **The crew list.** The `crewswap.roster.add` / `crewswap.roster.remove` postfixes mark the crew
   state dirty; the DLC finishes its team and list changes after those calls, so the `think` hook
-  sends `crewswap.state` to every client once, on the next tick.
+  sends `crewswap.state` to every client once, on the next tick. Fires, hires and bench moves
+  outside the DLC are caught by the roster watch instead (see
+  [Networking](networking.md#when-state-is-sent)).
 - **Not crew.** A living body that is not on the crew team (a dweller, an outpost NPC) is never a
   player's home, even if it carries a player character's info, and is never offered in the
   crew-down roster. On the client, clicks on such characters are left to vanilla.

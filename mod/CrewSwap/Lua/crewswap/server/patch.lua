@@ -14,11 +14,11 @@ P.UNTYPED_OK = {
   'crewswap.offline.endgame',   -- same method
   'crewswap.takeover',          -- GameServer.ReadTakeOverBotMessage(IReadMessage, Client)
 }
--- Signatures patched from more than one module (game 1.15.34).
+-- Signatures patched from more than one module (game 1.15.41).
 P.SIG = {
   -- Character.KillProjSpecific(CauseOfDeathType, Affliction, bool) (server Character.cs:17)
   kill = { 'Barotrauma.CauseOfDeathType', 'Barotrauma.Affliction', 'System.Boolean' },
-  -- GameSession.Save(string filePath, bool isSavingOnLoading) (GameSession.cs:1857)
+  -- GameSession.Save(string filePath, bool isSavingOnLoading) (GameSession.cs:1858)
   gameSessionSave = { 'System.String', 'System.Boolean' },
 }
 

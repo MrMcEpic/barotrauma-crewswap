@@ -323,6 +323,43 @@ function SW.flushState()
   SW.broadcastState()
 end
 Hook.Add('think', 'crewswap.state.flush', safe('flush', SW.flushState))
+
+-- Vanilla fires, hires and benches bots by editing the CrewManager info lists, then sends a
+-- CREW packet (server MPC.cs:1524-1528, CrewManager.cs:103-166). That packet drops the fired
+-- bot's row on every client, and the client heal (client/main.lua) puts back any row the
+-- current crewswap.state still lists, so the state must follow the roster. No patch here:
+-- RemoveCharacterInfo is inlined at some call sites (see roundend.lua), so a roster poll it
+-- is. Order alone is no change; a bench toggle is (IsOnReserveBench).
+-- Not gated on CS.active: the hello is answered inactive too (Ironman, lockdown), and a client
+-- holding that state heals from it, so it must follow the roster whenever a campaign exists.
+SW.ROSTER_POLL = 0.5
+local lastRoster, nextRosterPoll, rosterErrLogged = nil, 0, false
+function SW.rosterKey()
+  local campaign = G.campaign()
+  local cm = campaign and campaign.CrewManager
+  if cm == nil then return nil end
+  local ids = {}
+  for _, ci in ipairs(G.list(cm:GetCharacterInfos(true))) do
+    ids[#ids + 1] = tostring(ci.ID) .. (ci.IsOnReserveBench == true and 'b' or '')
+  end
+  table.sort(ids)
+  return table.concat(ids, ',')
+end
+
+function SW.watchRoster()
+  local now = G.now()
+  if now < nextRosterPoll then return end
+  nextRosterPoll = now + SW.ROSTER_POLL
+  local ok, key = pcall(SW.rosterKey)
+  if not ok then
+    if not rosterErrLogged then rosterErrLogged = true; log('roster error: ' .. tostring(key)) end
+    lastRoster = nil
+    return
+  end
+  if key ~= nil and lastRoster ~= nil and key ~= lastRoster then SW.broadcastState() end
+  lastRoster = key
+end
+Hook.Add('think', 'crewswap.state.roster', safe('roster', SW.watchRoster))
 Hook.Add('character.death', 'crewswap.state.death', safe('death', function(ch)
   if G.isCrew(ch) then SW.broadcastState() end
 end))

@@ -41,6 +41,12 @@ drops any item you were dragging, refreshes an open Talents tab, and updates the
 switches you. **The order (command) button** on each row works as usual too, so you can give
 orders to bots without taking them over.
 
+**A row can briefly disappear.** When someone joins or rejoins, or a bot is hired, fired or
+benched, the game sends its crew list again and drops some rows for a moment. CrewSwap puts them
+back after about two seconds. If you click a row CrewSwap doesn't know about yet, you get
+`That crew member is not in the list from the server yet. Refreshing it; try again in a moment.`;
+click again shortly. See [A crew row disappeared](troubleshooting.md#a-crew-row-disappeared).
+
 ### Cooldown
 
 You can switch once every **3 seconds**. Click too soon and you get:

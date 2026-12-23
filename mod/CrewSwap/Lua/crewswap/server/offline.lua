@@ -122,8 +122,9 @@ end
 
 -- The spawn point: the main-sub human spawn for the job (any human spawn as a fallback), or an
 -- outpost spawn point when the crew starts in the outpost (the round-start rule of
--- GameServer.cs:3098-3101: Level.ShouldSpawnCrewInsideOutpost(team, isInitialSpawn) at Level.cs:514,
--- CrewManager.GetOutpostSpawnpoints(team) at CrewManager.cs:447). ActualJob: a job override
+-- GameServer.cs:3128-3133: Level.ShouldSpawnCrewInsideOutpost(team, isInitialSpawn) at Level.cs:514,
+-- CrewManager.GetOutpostSpawnpoints() at CrewManager.cs:447, no team since 1.15.40; it skips flooded
+-- hulls and can come back empty, and then the main-sub point stands, as vanilla falls back to the sub). ActualJob: a job override
 -- (CharacterInfo.cs:417) is temporary; the saved job picks the spawn.
 local function spawnPoints(campaign, info)
   local job = info.ActualJob or info.Job
@@ -131,13 +132,13 @@ local function spawnPoints(campaign, info)
     or WayPoint.GetRandom(SpawnType.Human, nil, Submarine.MainSub)
   local spawnWp = mainWp
   if Level.Loaded ~= nil and Level.Loaded:ShouldSpawnCrewInsideOutpost(CharacterTeamType.Team1, true) then
-    local o = G.list(campaign.CrewManager:GetOutpostSpawnpoints(CharacterTeamType.Team1))
+    local o = G.list(campaign.CrewManager:GetOutpostSpawnpoints())
     if #o > 0 then spawnWp = o[math.random(#o)] end
   end
   return mainWp, spawnWp
 end
 
--- Spawn one offline owner's character. Mirrors the vanilla player branch (GameServer.cs:3112-3160:
+-- Spawn one offline owner's character. Mirrors the vanilla player branch (GameServer.cs:3143-3203:
 -- health first, then items, orders, wallet, ID card, talents) minus the owner client, and the
 -- mid-round respawn (RespawnManager.cs:340).
 -- → the body, or nil, why. On any error the body is removed and HasSpawned stays false.
@@ -147,13 +148,17 @@ function OB.spawnOne(campaign, cd)
   local mainWp, spawnWp = spawnPoints(campaign, info)
   if spawnWp == nil or mainWp == nil then return nil, 'no spawn point' end
   if not info.PermanentlyDead then info.CauseOfDeath = nil end
-  local ch = Character.Create(info, spawnWp.WorldPosition, info.Name, 0, false, true)   -- isRemotePlayer=false, hasAi=true
+  local itemMode = offline.itemMode(cd.HasItemData == true, info.StartItemsGiven == true)
+  -- id 0, isRemotePlayer=false, hasAi=true, ragdoll, spawnInitialItems, isLoadedFromSave (Character.cs:1603);
+  -- isLoadedFromSave as vanilla's player spawn computes it (GameServer.cs:3158).
+  local fromSave = cd.HasItemData == true or info.StartItemsGiven == true
+  local ch = Character.Create(info, spawnWp.WorldPosition, info.Name, 0, false, true, nil, true, fromSave)
   if ch == nil then return nil, 'Character.Create returned nothing' end
   local ok, err = pcall(function()
     ch.TeamID = CharacterTeamType.Team1
     if forced() then error('forced spawn failure (' .. OB.FORCE_FILE .. ')') end
     cd:ApplyHealthData(ch)
-    if offline.itemMode(cd.HasItemData == true, info.StartItemsGiven == true) == 'items' then
+    if itemMode == 'items' then
       cd:SpawnInventoryItems(ch, ch.Inventory)
     else
       ch:GiveJobItems(false, mainWp)
@@ -352,7 +357,7 @@ end
 
 -- SavePlayers postfix: put a stashed wallet back on a CCD vanilla Reset(), and clear StartItemsGiven
 -- on an offline owner's CCD without item data, or their next vanilla spawn would throw inside
--- StartGame (GameServer.cs:3090-3098 -> CCD.cs:163-166). Both values are ones vanilla itself writes.
+-- StartGame (GameServer.cs:3175-3183 -> CCD.cs:163-166). Both values are ones vanilla itself writes.
 CS.onSavePlayersPost[#CS.onSavePlayersPost + 1] = function(campaign)
   local held = stash
   stash = {}
@@ -383,7 +388,7 @@ CS.onSavePlayersPost[#CS.onSavePlayersPost + 1] = function(campaign)
 end
 
 -- The boot selftests run with no level loaded: at the first round start of a selftest boot,
--- prove the 1.15 spawn-point calls bind (two arguments and one) on the live level.
+-- prove the 1.15.40+ spawn-point calls bind (two arguments and none) on the live level.
 OB.spawnPointsChecked = false
 function OB.checkSpawnPoints()
   if OB.spawnPointsChecked then return end
@@ -393,7 +398,7 @@ function OB.checkSpawnPoints()
   local ok, err = pcall(function()
     local inside = Level.Loaded:ShouldSpawnCrewInsideOutpost(CharacterTeamType.Team1, true)
     if type(inside) ~= 'boolean' then error('ShouldSpawnCrewInsideOutpost gave ' .. type(inside)) end
-    local pts = G.list(campaign.CrewManager:GetOutpostSpawnpoints(CharacterTeamType.Team1))
+    local pts = G.list(campaign.CrewManager:GetOutpostSpawnpoints())
     return inside, #pts
   end)
   if ok then print('[CrewSwap] SELFTEST PASS offline-spawnpoints')

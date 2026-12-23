@@ -12,7 +12,7 @@ corrupts the campaign at the next save. CrewSwap
 does it properly: the server decides every switch, and before the game saves, everything goes
 back into the shape vanilla expects.
 
-> **Beta: version 0.12.0**
+> **Beta: version 0.13.0**
 >
 > All of CrewSwap's server-side logic is covered by an automated unit-test suite
 > and has passed an 18-scenario automated test run on a real dedicated server. What has
@@ -62,7 +62,7 @@ back into the shape vanilla expects.
 CrewSwap is written in pure Lua on top of
 [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
 (LuaCs, a native plugin mod since game 1.15) and ships no C# code, so players never see a
-"run C# code" prompt because of it. It targets Barotrauma **1.15.34** (LuaCsForBarotrauma 1.0.122). The client half runs in
+"run C# code" prompt because of it. It targets Barotrauma **1.15.41** (LuaCsForBarotrauma 1.0.125 or newer). The client half runs in
 LuaCs's default sandbox. The server half needs the server's Lua sandbox turned off
 (`DisableLuaSandbox=true`, a server-only setting; see [Requirements](guide/requirements.md)).
 

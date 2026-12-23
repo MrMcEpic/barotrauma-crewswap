@@ -181,7 +181,7 @@ M.bindMissing = bindMissing
 
 -- Write the sid and the record onto the <Character> element vanilla just built.
 -- CharacterInfo.Save(XElement parent, bool includeInventoryData, bool includeHealthData,
--- bool includeOrderData) returns that element (CharacterInfo.cs:1747).
+-- bool includeOrderData) returns that element (CharacterInfo.cs:1752).
 P.patch('crewswap.ci.save', 'Barotrauma.CharacterInfo', 'Save',
   { 'System.Xml.Linq.XElement', 'System.Boolean', 'System.Boolean', 'System.Boolean' },
   guard('ci.save', function(info, p)
@@ -197,8 +197,8 @@ P.patch('crewswap.ci.save', 'Barotrauma.CharacterInfo', 'Save',
 -- Read them back whenever an info is built from XML. Not gated on CS.active: it runs
 -- during campaign load, before activity is known.
 -- CharacterInfo(ContentXElement infoElement, (Identifier, Identifier) humanPrefabIds = default)
--- (CharacterInfo.cs:942). It must be typed: untyped, LuaCs would pick the 7-parameter creation
--- constructor (:816). The ValueTuple is tried in both spellings the plugin's resolver accepts;
+-- (CharacterInfo.cs:947). It must be typed: untyped, LuaCs would pick the 7-parameter creation
+-- constructor (:821). The ValueTuple is tried in both spellings the plugin's resolver accepts;
 -- the ci-ctor-tuple selftest reports which one it was.
 M.CTOR_SIGS = {
   { 'Barotrauma.ContentXElement', 'System.ValueTuple`2[Barotrauma.Identifier,Barotrauma.Identifier]' },

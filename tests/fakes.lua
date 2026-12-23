@@ -74,7 +74,7 @@ end
 function F.dlc(on)
   _G.CS = _G.CS or {}
   if on then
-    CS.dlc = { homeHarbor = true, version = '1.28.1.0', name = 'Home & Harbor Expansion' }
+    CS.dlc = { homeHarbor = true, version = '1.29.6.0', name = 'Home & Harbor Expansion' }
   else
     CS.dlc = { homeHarbor = false }
   end

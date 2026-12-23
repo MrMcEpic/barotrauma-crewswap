@@ -16,10 +16,11 @@ server needs `DisableLuaSandbox=true`; players keep the default. The trade-off i
 mod on that server runs unrestricted, so only run server Lua mods you trust there. See
 [Requirements](requirements.md#the-server-needs-the-lua-sandbox-off).
 
-### Does CrewSwap work on Barotrauma 1.13.5, 1.15.33 or with the old LuaCs?
+### Does CrewSwap work on Barotrauma 1.13.5, 1.15.33, 1.15.34 or with the old LuaCs?
 
-Not this version. It is built for game 1.15.34 with the LuaCsForBarotrauma plugin (1.0.122).
-CrewSwap 0.11.0-beta was the last release for game 1.15.33, and 0.10.0-beta the last for game
+Not this version. It is built for game 1.15.41 with the LuaCsForBarotrauma plugin (1.0.125 or
+newer). CrewSwap 0.12.0-beta was the last release for game 1.15.34, 0.11.0-beta the last for game
+1.15.33, and 0.10.0-beta the last for game
 1.13.5 with the old executable-replacing LuaCs. On any other game version this release switches
 itself off with a version mismatch.
 

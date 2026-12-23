@@ -58,8 +58,9 @@ local function world(opts)
     return true
   end } or nil }
   _G.Character = { CharacterList = {} }
-  function Character.Create(info, pos, name, id, remote, ai)
-    W.created[#W.created + 1] = { info = info, pos = pos, name = name, id = id, remote = remote, ai = ai, teamAtCreate = info.TeamID }
+  function Character.Create(info, pos, name, id, remote, ai, ragdoll, initialItems, fromSave)
+    W.created[#W.created + 1] = { info = info, pos = pos, name = name, id = id, remote = remote, ai = ai, ragdoll = ragdoll,
+      initialItems = initialItems, fromSave = fromSave, teamAtCreate = info.TeamID }
     if W.createThrow then error('create failed') end
     local ch = body(info)
     Character.CharacterList[#Character.CharacterList + 1] = ch
@@ -71,7 +72,7 @@ local function world(opts)
   _G.Game = { ServerSettings = { MaxPlayers = 8 } }
   local campaign = { characterData = {} }
   campaign.CrewManager = { GetCharacterInfos = function() return W.roster end,
-                           GetOutpostSpawnpoints = function(_, team) W.outpostPointsTeam = team; return W.outpost end }
+                           GetOutpostSpawnpoints = function(_, ...) W.outpostPointsArgs = select('#', ...); return W.outpost end }
   function campaign:GetCharacterData(info)
     for _, cd in ipairs(self.characterData) do if cd.CharacterInfo == info then return cd end end
   end
@@ -157,6 +158,11 @@ return {
     t.ok(not has(chB.calls, 'job')); t.eq(b.calls[2], 'items')
     t.eq(table.concat(b.calls, ','), 'health,items,orders,wallet', 'health before items, as vanilla 1.15 spawns')
     t.eq(a.CharacterInfo.StartItemsGiven, true, 'never written')
+    local c = addCcd(campaign, { acct = 'C' })
+    quiet(OB.spawnOne, campaign, c)
+    -- isLoadedFromSave as GameServer.cs:3158 (HasItemData or StartItemsGiven); ragdoll nil, initial items on
+    t.eq(W.created[1].fromSave, true); t.eq(W.created[2].fromSave, true); t.eq(W.created[3].fromSave, false)
+    t.eq(W.created[3].ragdoll, nil); t.eq(W.created[3].initialItems, true)
   end,
   ['spawnOne: id tags in mid-round form, talents, salary from LastRewardDistribution'] = function(t)
     local OB, campaign = world()
@@ -176,7 +182,7 @@ return {
     t.eq(W.created[1].pos, 'pos-outpost')
     t.ok(has(ch.calls, 'tags:main:true')); t.ok(has(ch.calls, 'tags:outpost:true'))
     t.eq(W.outpostArgs.team, 1); t.eq(W.outpostArgs.isInitial, true)
-    t.eq(W.outpostPointsTeam, 1)
+    t.eq(W.outpostPointsArgs, 0, 'GetOutpostSpawnpoints takes no team since 1.15.40')
   end,
   ['spawnOne: falls back to any human spawn point; none at all means no spawn'] = function(t)
     local OB, campaign = world()
@@ -511,7 +517,7 @@ return {
     world()
     t.ok(W.st['offline-api'] ~= nil)
   end,
-  ['selftest offline-spawnpoints: calls the 1.15 arities once, on a live level'] = function(t)
+  ['selftest offline-spawnpoints: calls the 1.15.40+ arities once, on a live level'] = function(t)
     local OB, campaign = world({ outpost = true })
     W.outpost = { { name = 'o1' } }
     local lines, realPrint = {}, print
@@ -519,6 +525,6 @@ return {
     OB.checkSpawnPoints(); OB.checkSpawnPoints()
     print = realPrint
     t.eq(#lines, 1); t.eq(lines[1], '[CrewSwap] SELFTEST PASS offline-spawnpoints')
-    t.eq(W.outpostArgs.team, 1); t.eq(W.outpostArgs.isInitial, true); t.eq(W.outpostPointsTeam, 1)
+    t.eq(W.outpostArgs.team, 1); t.eq(W.outpostArgs.isInitial, true); t.eq(W.outpostPointsArgs, 0)
   end,
 }

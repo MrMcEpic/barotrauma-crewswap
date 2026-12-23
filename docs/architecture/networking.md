@@ -85,8 +85,15 @@ dies, around the round-end restore, after a vanilla bot takeover, after a switch
 admin changes `pool`, `protect` or an owner. With Home & Harbor, a mid-round roster change (a bot
 leaving for the outpost, a dweller joining the crew, an event adding someone) marks the state
 dirty, and it is broadcast once on the next tick (`SW.flushState`), so a new crew member is
-switchable at once. The Home & Harbor settings don't change who is Free, so changing one sends
-nothing.
+switchable at once. Outside those moves, vanilla fires, hires and benches bots by editing the
+crew manager's info lists and sending a CREW packet, with no hook to catch it, so the `think` hook
+`SW.watchRoster` reads the roster every `SW.ROSTER_POLL = 0.5` s (the sorted info ids, each marked
+if it is on the reserve bench) and broadcasts the state once whenever that changes. A change of
+order alone is not a change. The roster watch runs whenever a campaign exists, not only while the
+mod is active: the hello is answered while the mod is off too (Ironman, a lockdown), and a client
+holding that state restores rows from it (see [Crew-row heal](#crew-row-heal)), so the state must
+follow the roster. A roster that can't be read is logged once, not on every poll. The Home &
+Harbor settings don't change who is Free, so changing one sends nothing.
 `SW.sendState(client)` answers a hello. Clients that never said hello get nothing (nothing would
 read it).
 
@@ -103,10 +110,13 @@ they stay vanilla).
 
 ```text
  click on a row
-   not multiplayer, no client, not a Character?  -> vanilla
+   not multiplayer, no client, client inactive?  -> vanilla
+   not a Character?                              -> vanilla
    not on the player team (e.g. a new dweller)?  -> vanilla (which ignores it too)
    my own current character?                     -> vanilla
-   no state for it (not crew / mod not running)? -> vanilla
+   no state for it (not crew / mod not running)? -> vanilla; for a human, also re-send the
+                                                    hello (at most every 5 s) and say the
+                                                    list is refreshing
    not Free for me:
      nobody drives it and no dialogue/camera
      transition?   -> send request (the server's denial says why), vanilla click still runs
@@ -133,6 +143,14 @@ Design decisions in the click path:
   sends a request. Row rebuilds are also
   skipped while a row is being dragged.
 - **The client cooldown is a courtesy.** It saves a round trip; the server enforces the same 3 s.
+- **The client waits for the server.** `CSC.isActive()` is true only once the server has answered
+  the hello (`gotState`) and the game version matches `EXPECT_GAME` (an unreadable version is left
+  to the server's gate). Until then clicks, row styling, rebuilds and the heal all leave the crew
+  list to vanilla.
+- **An unlisted row asks again.** A human crew row with no state entry usually arrived before the
+  state that lists it. Instead of doing nothing, the click re-sends the hello (at most every
+  `CLICK_HELLO_EVERY = 5` s) and shows `That crew member is not in the list from the server yet.
+  Refreshing it; try again in a moment.`
 
 ## Row styling
 
@@ -147,8 +165,40 @@ then:
 
 Vanilla only builds objective icons for rows that were bots when created, so every 0.5 s
 `checkFlips` rebuilds (remove and re-add at the same index) any row whose character's `IsPlayer`
-changed since it was built. Rows built before the client's Lua started (for example after a client
+changed since it was built. Each step of a rebuild is wrapped, and a rebuild that loses the row
+leaves it to the heal below. Rows built before the client's Lua started (for example after a client
 `reloadlua`) are adopted from the state on the next restyle.
+
+## Crew-row heal
+
+Vanilla's client `CrewManager.UpdateCrewManagerIfNecessary`, run on every CREW packet (a join or
+rejoin, a hire, fire, rename or bench move), removes the row and info of every `IsBot` character
+missing from the packet's list, which names real bots only. Every undriven CrewSwap body is an AI
+character (see [Overview](overview.md#why-every-crew-body-is-spawned-ai-capable)), so a player's
+home while someone else drives it, an offline player's bot, or the player's own body while
+`Controlled` is still nil during the round-start camera pan all lost their rows, and nothing could
+be clicked to switch back until the next round.
+
+`CSC.heal(cm)` runs after every state and with `checkFlips` every 0.5 s. For each id in the current
+state whose character should have a row (`CSC.shouldHaveRow`: alive, not removed, on `Team1`, not
+on the reserve bench) but has none, it notes when the row went missing. After `HEAL_GRACE = 2` s,
+and never mid-drag, it puts the row back: first `AddCharacter(c, false, false)`, then
+`AddCharacter(c)`, then the row-only `AddCharacterToCrewList(c)`, each in `pcall`, stopping at the
+first that leaves a row. `AddCharacter` skips characters and infos it already holds, so nothing is
+duplicated; it compares infos by reference, though, so a same-id info copy that is not `c.Info`
+(the copy vanilla reads for a bot back from the reserve bench mid-round) is removed first, as
+vanilla's own spawn path does. Each restore is logged once per character and round
+(`row for <name> vanished, restored`).
+
+The grace covers a fired bot: its row goes with the CREW packet a moment before the server's
+roster watch sends a state without it, so restoring at once could bring it back. `checkFlips`
+keeps the entry of a live listed crew member whose row is gone, so the heal can bring it back, and
+`roundEnd` clears the state and the heal bookkeeping (the next round's state lists the new bodies).
+
+**Design decision: heal afterwards, not a prefix.** A prefix on `UpdateCrewManagerIfNecessary`
+could add CrewSwap's infos to its list argument instead. But the LuaCs plugin hands a `List<T>` argument to Lua as a copied table, so an in-place
+append isn't guaranteed to reach the list, and writing a table back would fail the cast to
+`List<CharacterInfo>`. The heal doesn't depend on it.
 
 ## Own control change
 

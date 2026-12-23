@@ -48,9 +48,9 @@ These are failures even if switching "works":
 
 ## Constraints
 
-- **Pinned versions.** The build targets Barotrauma 1.15.34.x (built against 1.15.34.1) and
-  LuaCsForBarotrauma 1.0.122 (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`), and
-  optionally the Home & Harbor DLC 1.28.1 (`EXPECT_HH`).
+- **Pinned versions.** The build targets Barotrauma 1.15.41.x (built against 1.15.41.0) and
+  LuaCsForBarotrauma 1.0.125 (`EXPECT_GAME` and `EXPECT_LUACS` in `shared/build.lua`), and
+  optionally the Home & Harbor DLC 1.29.6 (`EXPECT_HH`).
   On a game-version mismatch the mod installs no patches and the campaign runs as plain vanilla; a
   different LuaCs or Home & Harbor version only logs a warning, and the patch-install audit and boot probes are the
   guard (see [Safety](safety.md)). Because of this, nothing the mod stores may ever be *required* to load or
@@ -127,6 +127,11 @@ The trade-off: player bodies are AI characters, so attacks made by players are n
 server's attack log, and nearby bots react to an attack on a player body as they would to one on a
 bot. Both are listed in [Differences from vanilla](../guide/vanilla-differences.md).
 
+A third consequence is on the clients: an undriven AI body is `IsBot` there, and vanilla's client
+crew list drops the row of every `IsBot` character missing from the server's CREW packet (which
+lists real bots only). The client half restores those rows; see
+[Networking](networking.md#crew-row-heal).
+
 ## Components
 
 The Lua lives under `mod/CrewSwap/Lua/crewswap/` and is split by *where it runs* and *whether it
@@ -142,7 +147,7 @@ touches the game*:
            game (views of live objects)   patch (Hook.Patch wrapper)   selftest
            spawn  identity  switch  offline  presence  roundend  death  crewdown
            safety  admin  dlc
- client/   main.lua (autorun): crew-list click, row styling, housekeeping, messages
+ client/   main.lua (autorun): crew-list click, row styling and restore, housekeeping, messages
 ```
 
 Data flows one way across the core/adapter boundary: an adapter reads live game objects, turns

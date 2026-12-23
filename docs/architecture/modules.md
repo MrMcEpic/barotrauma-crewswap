@@ -7,7 +7,7 @@ Paths are relative to `mod/CrewSwap/`.
 
 | File | Purpose |
 |---|---|
-| `filelist.xml` | The content package: `name="CrewSwap"`, `modversion`, `gameversion="1.15.34.1"`, `corepackage="false"`, an optional `<Dependency>` on LuaCsForBarotrauma (Workshop 2559634234, `order="Below"` so CrewSwap sorts after it), and one `<Item>` entry for the sync file. `modversion` is stamped by `tools/package.sh`. |
+| `filelist.xml` | The content package: `name="CrewSwap"`, `modversion`, `gameversion="1.15.41.0"`, `corepackage="false"`, an optional `<Dependency>` on LuaCsForBarotrauma (Workshop 2559634234, `order="Below"` so CrewSwap sorts after it), and one `<Item>` entry for the sync file. `modversion` is stamped by `tools/package.sh`. |
 | `ModConfig.xml` | Two autoruns: `Lua/crewswap/server/main.lua` with `Target="Server"` and `Lua/crewswap/client/main.lua` with `Target="Client"`. Because a `ModConfig.xml` exists, LuaCs skips the legacy `Lua/Autorun` folder scan. Everything else is reached through `require`. |
 | `Content/crewswap_sync.xml` | An empty `<Items></Items>` file. Lua files do not count as multiplayer-synced content, so without at least one synced file the server would neither send the mod to clients nor require it. An item file is synced, and an empty `items` root creates no prefabs and logs no errors. |
 
@@ -22,10 +22,10 @@ Returns `{ BUILD, MODVERSION, EXPECT_GAME, EXPECT_LUACS, EXPECT_HH }`.
 - `BUILD` is the exact build string. The client sends it in its hello and the server compares it
   for equality, so server and clients must run copies from the same package.
 - `MODVERSION` is written into the save's `<CrewSwap>` element.
-- `EXPECT_GAME` (`'1.15.34'`) and `EXPECT_LUACS` (`'1.0.122'`, the LuaCsForBarotrauma package
+- `EXPECT_GAME` (`'1.15.41'`) and `EXPECT_LUACS` (`'1.0.125'`, the LuaCsForBarotrauma package
   modversion) are what the version gate compares against. A game mismatch turns the mod off; a
   LuaCs mismatch only logs a warning.
-- `EXPECT_HH` (`'1.28.1'`) is the Home & Harbor DLC package modversion, a dotted-prefix match like
+- `EXPECT_HH` (`'1.29.6'`) is the Home & Harbor DLC package modversion, a dotted-prefix match like
   the game. A mismatch only logs a warning: the DLC's code ships with the game build, and the
   patch audit still fails closed on a changed method.
 
@@ -40,12 +40,14 @@ No game globals, no side effects beyond their own tables. Each has a matching `t
 ### `core/version.lua`
 
 - `compare(found, expect)` → `ok, reason, warning`. The game matches when it equals `EXPECT_GAME`
-  or starts with `EXPECT_GAME .. '.'` (so `1.15.34.1` matches but `1.15.340` does not); a game
+  or starts with `EXPECT_GAME .. '.'` (so `1.15.41.0` matches but `1.15.410` does not); a game
   mismatch returns `false, 'game <found>'`, and takes precedence (no warning). The LuaCs package
   version is compared exactly: a different, empty or unreadable version returns
   `true, nil, warning`, where `warning` is the line
   `[CrewSwap] WARNING: built for LuaCs <EXPECT_LUACS>, running on <found or 'unknown'>; continuing (patch audit and boot probes still guard)`.
   A full match returns `true, nil, nil`.
+- `gameMatches(found, want)`: the dotted-prefix game check on its own, also used by the client's
+  version gate.
 - `SANDBOX_OFF` / `SANDBOX_CHAT`: the console and chat lines for a sandboxed server.
 - `isDlcPackage(pkg, dlcDir)`: a package is a DLC when it checks Steam app ownership or lives
   under the game's DLC folder.
@@ -300,8 +302,9 @@ summary. See [Testing](testing.md).
 
 ### `server/spawn.lua`
 
-- Prefix on `Character.Create` (`crewswap.forceai`): sets `hasAi = true` for remote-player spawns
-  with an info, in a campaign.
+- Prefix on `Character.Create` (`crewswap.forceai`, the 11-parameter overload that game 1.15.40
+  gave an `isLoadedFromSave` flag): sets `hasAi = true` for remote-player spawns with an info, in a
+  campaign.
 - `S.isAIBody(ch)`: an `AICharacter` with a `HumanAIController`.
 - Audits on `roundStart` and `character.created`: a player body without AI in a multiplayer
   campaign is a `CS.fail`.
@@ -331,6 +334,11 @@ Stable ids and campaign state. See [Persistence](persistence.md).
   mode a mid-round roster change (a dweller joining the crew, a bot leaving for the outpost, an
   event adding someone) sets `CS.stateDirty`, and the `think` hook `SW.flushState` broadcasts the
   state once on the next tick. Selftest `roster-patches`.
+- `SW.watchRoster()` (`think` hook `crewswap.state.roster`) with `SW.rosterKey()`: every
+  `SW.ROSTER_POLL = 0.5` s, whenever a campaign exists (not only while active), compares the sorted
+  roster info ids plus reserve-bench marks with the last poll and broadcasts the state once per
+  change, so a fire, hire or bench reaches the clients' crew-row heal. A roster that can't be read
+  is logged once. No patch is used: `RemoveCharacterInfo` is inlined at some call sites.
 - `CS.isVoluntarySpectator(c)`: a lobby spectator, as opposed to one a permadeath kill set.
 - The `crewswap.hello` and `crewswap.request` receivers, the hello watchdog, and the
   "no LuaCs" notice. See [Networking](networking.md).
@@ -478,8 +486,19 @@ Runs on clients only (`if not CLIENT then return end`) and keeps its state in `C
 - `CSC.onRowAdded(cm, p)` (postfix on `CrewManager.AddCharacterToCrewList`), `CSC.styleRow(c)`,
   `CSC.styleAll()`: greys taken rows and labels them with the controller's name, dims crew that are
   not Free for this player, and restores the original colours otherwise.
+- `CSC.isActive()`: true once the server has answered the hello (`CSC.gotState`) and the game
+  version matches `EXPECT_GAME` (`CSC.versionOk`, read once at load through
+  `core/version.gameMatches`; an unreadable version counts as a match and is left to the server).
+  Every patch and tick below leaves the crew list to vanilla until then.
 - `CSC.rebuildRow(cm, c)`: rebuilds a row whose `IsPlayer` flag flipped since it was built (vanilla
-  only builds objective icons for rows that were bots at creation); never mid-drag.
+  only builds objective icons for rows that were bots at creation); never mid-drag. The remove and
+  every add are wrapped, and a rebuild that loses the row leaves it to the heal.
+- `CSC.heal(cm)` and `CSC.shouldHaveRow(cm, c)`: put back, after `CSC.HEAL_GRACE = 2` s, the row of
+  every crew member the current state lists (alive, `Team1`, not on the reserve bench) that
+  vanilla dropped on a CREW packet; see [Networking](networking.md#crew-row-heal).
+- A click on a human row the state doesn't list re-sends the hello (`CSC.helloMessage`, at most
+  every `CSC.CLICK_HELLO_EVERY = 5` s) and shows `CSC.TEXT_UNLISTED`.
+- `roundEnd` clears the rows, the state and the heal bookkeeping.
 - `CSC.think()`: detects the client's own control change through `Game.Client.Character`, then
   `CSC.afterOwnControlChange(newChar)` does the housekeeping singleplayer's character selection does
   and multiplayer skips: close the command UI, clear inventory drag state, `HintManager.OnChangeCharacter`,

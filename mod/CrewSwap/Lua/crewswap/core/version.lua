@@ -8,6 +8,8 @@ local function gameMatches(found, want)
   return nextChar == '' or nextChar == '.'
 end
 
+M.gameMatches = gameMatches
+
 -- LuaCs is the LuaCsForBarotrauma content package; its modversion must match exactly.
 local function luacsMatches(found, want)
   return type(found) == 'string' and found == want

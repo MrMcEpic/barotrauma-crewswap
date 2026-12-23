@@ -22,6 +22,7 @@ console. When something looks wrong, check the **server console** first.
 | `CrewSwap is off in Ironman campaigns.` | [Ironman](#ironman) |
 | `WARNING: built for LuaCs ...` (console) | [Different LuaCs version](#different-luacs-version) |
 | Clicking rows does nothing | [Clicks do nothing](#clicking-a-row-does-nothing) |
+| A crew member's row is missing from the crew list | [A crew row disappeared](#a-crew-row-disappeared) |
 | An offline player's character isn't in the round, or `offline: ...` lines (console) | [Offline character didn't spawn](#an-offline-players-character-didnt-spawn) |
 
 ## The server's Lua sandbox is on
@@ -166,7 +167,7 @@ There's no `patches installed` line after it. `<reason>` is one of:
 
 | Reason | Meaning |
 |---|---|
-| `game 1.15.33.2` (for example) | The server runs a different Barotrauma version than this CrewSwap release was built for. A server still on 1.15.33 lands here: use CrewSwap 0.11.0 there (0.10.0 for 1.13.5). |
+| `game 1.15.34.1` (for example) | The server runs a different Barotrauma version than this CrewSwap release was built for. A server still on 1.15.34 lands here: use CrewSwap 0.12.0 there (0.11.0 for 1.15.33, 0.10.0 for 1.13.5). |
 | `version read failed: ...` | CrewSwap couldn't read the game version. (An unreadable LuaCs version only gives the warning in [Different LuaCs version](#different-luacs-version).) |
 
 A different LuaCs version is **not** on this list: it only logs a warning (see
@@ -217,6 +218,12 @@ campaign. CrewSwap [switches itself off](#crewswap-switched-itself-off-fail) as 
 
 The optional in-game selftest only reports problems in the console; it doesn't switch CrewSwap off.
 
+**LuaCs older than 1.0.125.** Game 1.15.40 changed `Character.Create`. LuaCs builds before 1.0.125
+still hook the old signature, so on game 1.15.40 and newer their own character events don't work
+properly and CrewSwap's checks that depend on them can quietly stop running. CrewSwap only warns
+about another LuaCs version, so don't rely on it switching off: update LuaCsForBarotrauma to
+1.0.125 or newer on the server, and have players update it too.
+
 Also look for LuaCs's own `[Lua] '<class>.<method>' has multiple overloads, assuming ...`
 warnings naming a method CrewSwap patches. CrewSwap names the parameter types of every patch
 it can, so such a line means something changed under it.
@@ -245,7 +252,7 @@ the console).
 CrewSwap does this when it finds something it can't safely work around. Common reasons:
 
 - `patch crewswap.<name> (...)`: a game method CrewSwap patches has changed. This usually means
-  a game hotfix: the version gate accepts any 1.15.34.x revision, but a hotfix can still change
+  a game hotfix: the version gate accepts any 1.15.41.x revision, but a hotfix can still change
   a method. With Home & Harbor, the patch can also be a `crewswap.dlc.*` one, meaning the DLC's
   code changed. `untyped patch ...` means a CrewSwap patch has no parameter types, which CrewSwap
   refuses (only a damaged or edited copy can cause it).
@@ -436,7 +443,12 @@ may come in a later version.
 - **Is CrewSwap active?** Type `!crewswap status`. It must say `active`.
 - **Is it a campaign round?** CrewSwap is off in sandbox, mission and PvP modes.
 - **Is your client running it?** Press F3 and look for `[CrewSwap] client loaded build` and
-  `hello sent (...), probes ok`.
+  `hello sent (...), probes ok`. The client leaves the crew list to vanilla until the server has
+  answered that hello, and on a game version other than the one the build targets (the console
+  then says `[CrewSwap] client: OFF: built for game ...`).
+- **`That crew member is not in the list from the server yet.`** The row arrived before the
+  server's crew list did. Your client has asked for the list again; click once more a moment
+  later.
 - **Is the row actually Free?** Greyed rows with a name are taken. A dimmed name means you
   can't take it, and clicking should tell you why.
 - **Camera transition?** Clicks during a cinematic are ignored on purpose.
@@ -444,9 +456,24 @@ may come in a later version.
 ## Row colours look wrong
 
 Row greying and labels are cosmetic. They come from the server's crew state, which is sent on
-switches, deaths, round start and settings changes (not when a bot goes unconscious or wakes up,
-or is hired mid-round). If a row looks stale, it usually corrects itself on the next switch or death.
+switches, deaths, round start, settings changes and when a bot is hired, fired or benched (not
+when a bot goes unconscious or wakes up). If a row looks stale, it usually corrects itself on the next switch or death.
 The server is always the one that decides whether a switch is allowed.
+
+## A crew row disappeared
+
+When someone joins or rejoins, or a bot is hired, fired, renamed or benched, the game sends its
+crew list to every player again, and vanilla then drops the rows of crew it takes for bots. With
+CrewSwap that includes a player's character while someone else plays it, offline players' bots
+and, during the round-start camera pan, your own character. Since 0.13.0 the client puts such a
+row back after about two seconds, and the client console (F3) logs
+`[CrewSwap] client: row for <name> vanished, restored` once per character and round.
+
+A row stays away when that crew member is dead, has left the crew (for example to a Home & Harbor
+outpost), is on the reserve bench, or isn't in the server's crew list (a fired bot). If a row is
+still missing after a few seconds, check that your client is running CrewSwap (see
+[Clicking a row does nothing](#clicking-a-row-does-nothing)) and include your client console in
+the report.
 
 ## The round won't end
 

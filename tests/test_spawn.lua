@@ -31,8 +31,8 @@ local function aiBody() return { Info = {}, types = { ['Barotrauma.AICharacter']
 return {
  ['patch registered on the CharacterPrefab Create overload, Before'] = function(t)
    local _, _, patches = fresh({})
-   t.eq(#patches, 1); t.eq(patches[1].when, 'B'); t.eq(#patches[1].types, 10)
-   t.eq(patches[1].types[1], 'Barotrauma.CharacterPrefab'); t.eq(patches[1].types[10], 'System.Boolean')
+   t.eq(#patches, 1); t.eq(patches[1].when, 'B'); t.eq(#patches[1].types, 11)
+   t.eq(patches[1].types[1], 'Barotrauma.CharacterPrefab'); t.eq(patches[1].types[10], 'System.Boolean'); t.eq(patches[1].types[11], 'System.Boolean')
  end,
  ['forces hasAi for a campaign remote player body'] = function(t)
    local _, _, patches = fresh({})
